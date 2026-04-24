@@ -8,7 +8,8 @@ import { getUser, roleRoutes } from "@/lib/auth";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState({ name: "", billingEmail: "", whatsappBusinessNumber: "" });
+  const [profile, setProfile] = useState({ name: "", slug: "", billingEmail: "", whatsappBusinessNumber: "" });
+  const [invite, setInvite] = useState({ name: "", email: "", password: "", role: "HR" });
   const [integrations, setIntegrations] = useState(null);
   const [audit, setAudit] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -30,6 +31,7 @@ export default function SettingsPage() {
         const company = await apiRequest("/company/profile");
         setProfile({
           name: company.name || "",
+          slug: company.slug || "",
           billingEmail: company.billingEmail || "",
           whatsappBusinessNumber: company.whatsappBusinessNumber || ""
         });
@@ -99,6 +101,27 @@ export default function SettingsPage() {
     }
   };
 
+  const inviteTeammate = async (e) => {
+    e.preventDefault();
+    setMessage("");
+    setError("");
+    try {
+      await apiRequest("/company/users", {
+        method: "POST",
+        body: JSON.stringify({
+          name: invite.name.trim(),
+          email: invite.email.trim().toLowerCase(),
+          password: invite.password,
+          role: invite.role
+        })
+      });
+      setMessage(`Teammate added as ${invite.role}. They can sign in at Login using this email and password.`);
+      setInvite({ name: "", email: "", password: "", role: "HR" });
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   const testWhatsApp = async () => {
     const toE164 = window.prompt("Destination WhatsApp number in E.164 (e.g. +15551234567)");
     if (!toE164) return;
@@ -154,6 +177,53 @@ export default function SettingsPage() {
             </div>
             <button type="submit" className="btn-primary max-w-xs">
               Save profile
+            </button>
+          </form>
+        </section>
+
+        <section className="card">
+          <h2 className="text-lg font-semibold text-slate-900">Teammates (logins & roles)</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Add people who can sign in to this workspace. Choose their <strong>role</strong> (what they are allowed to do). This is not the same as “employee records” for payroll—that happens on the HR dashboard when you hire someone from a candidate.
+          </p>
+          {profile.slug ? (
+            <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <strong>Workspace slug:</strong> <span className="font-mono font-semibold text-indigo-700">{profile.slug}</span> — share this with anyone whose email might exist on more than one company. They enter it on the Login page.
+            </p>
+          ) : null}
+          <form onSubmit={inviteTeammate} className="mt-4 max-w-lg space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Full name</label>
+              <input className="input-field" value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} required />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Work email</label>
+              <input className="input-field" type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} required />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Temporary password</label>
+              <input
+                className="input-field"
+                type="password"
+                value={invite.password}
+                onChange={(e) => setInvite({ ...invite, password: e.target.value })}
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <p className="mt-1 text-xs text-slate-500">Tell them to change it later if you add that feature; use at least 8 characters for now.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Role</label>
+              <select className="input-field" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })} required>
+                <option value="Admin">Admin — billing, settings, everything</option>
+                <option value="HR">HR — people operations, hire from candidates, policies</option>
+                <option value="Recruiter">Recruiter — jobs, candidates, pipeline, interviews</option>
+                <option value="Employee">Employee — own shifts, leave, reimbursements only</option>
+              </select>
+            </div>
+            <button type="submit" className="btn-primary max-w-xs">
+              Add teammate
             </button>
           </form>
         </section>

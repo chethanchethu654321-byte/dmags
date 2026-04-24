@@ -12,6 +12,8 @@ import ValidatedInput from "@/components/ValidatedInput";
 import ActionListSection from "@/components/ActionListSection";
 
 export default function RecruiterDashboard() {
+  const [jobs, setJobs] = useState([]);
+  const [jobForm, setJobForm] = useState({ title: "", description: "", department: "" });
   const [board, setBoard] = useState([]);
   const [jd, setJd] = useState("");
   const [questions, setQuestions] = useState([]);
@@ -58,6 +60,33 @@ export default function RecruiterDashboard() {
   const role = getUser()?.role;
   const canManageAts = ["Admin", "HR", "Recruiter"].includes(role);
 
+  const loadJobs = async () => {
+    try {
+      const res = await apiRequest("/jobs");
+      setJobs(res?.data || []);
+    } catch {
+      setJobs([]);
+    }
+  };
+
+  const createJob = async () => {
+    if (!jobForm.title.trim() || !jobForm.description.trim()) {
+      setFeedback({ message: "Job title and description are required.", type: "error" });
+      return;
+    }
+    await apiRequest("/jobs", {
+      method: "POST",
+      body: JSON.stringify({
+        title: jobForm.title.trim(),
+        description: jobForm.description.trim(),
+        department: jobForm.department.trim()
+      })
+    });
+    setJobForm({ title: "", description: "", department: "" });
+    await loadJobs();
+    setFeedback({ message: "Job created. Copy its ID below for candidates and interviews.", type: "success" });
+  };
+
   const loadBoard = async () => {
     try {
       const response = await apiRequest("/pipeline");
@@ -70,6 +99,7 @@ export default function RecruiterDashboard() {
   useEffect(() => {
     loadBoard();
     loadInterviewsAndOffers();
+    loadJobs();
   }, []);
 
   const loadInterviewsAndOffers = async () => {
@@ -183,6 +213,40 @@ export default function RecruiterDashboard() {
     <DashboardShell title="Recruiter Dashboard">
       <div className="space-y-4">
         <FeedbackBanner message={feedback.message} type={feedback.type} />
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <strong>Your User ID</strong> (for the “Interviewer User ID” field when scheduling):{" "}
+          <span className="font-mono font-medium text-slate-900">{getUser()?.id || "—"}</span>
+          <span className="text-slate-500"> — Other teammates can copy theirs after they log in.</span>
+        </p>
+
+        <SectionBlock title="Open jobs (create roles you are hiring for)">
+          <p className="mb-2 text-xs text-slate-600">
+            Every candidate and interview must belong to a job. Create a job first, then copy its <strong>Job ID</strong> into bulk upload or interview forms.
+          </p>
+          <div className="mb-4 grid gap-2 md:grid-cols-2">
+            <ValidatedInput placeholder="Job title" value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
+            <ValidatedInput placeholder="Department (optional)" value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
+            <textarea
+              className="md:col-span-2 min-h-[72px] rounded border border-slate-200 p-2 text-xs"
+              placeholder="Job description (required)"
+              value={jobForm.description}
+              onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
+            />
+            <button type="button" disabled={!canManageAts} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createJob}>
+              Create job
+            </button>
+          </div>
+          <ul className="max-h-40 space-y-2 overflow-y-auto text-xs">
+            {jobs.map((j) => (
+              <li key={j._id} className="flex flex-wrap items-baseline justify-between gap-2 rounded border border-slate-100 bg-slate-50/80 px-2 py-1">
+                <span className="font-medium text-slate-800">{j.title}</span>
+                <span className="font-mono text-[10px] text-slate-500">Job ID: {j._id}</span>
+              </li>
+            ))}
+            {!jobs.length ? <li className="text-slate-500">No jobs yet — create one above.</li> : null}
+          </ul>
+        </SectionBlock>
+
         <SectionBlock
           title="ATS Kanban Pipeline"
           rightSlot={

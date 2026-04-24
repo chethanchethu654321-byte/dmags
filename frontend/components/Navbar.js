@@ -12,8 +12,7 @@ export default function Navbar({ title = "DMAG TalentOS" }) {
   const router = useRouter();
   const user = getUser();
   const dashboardHref = user ? roleRoutes[user.role] || "/dashboard" : "/login";
-  const isDashboard =
-    Boolean(user && pathname?.startsWith("/dashboard") && pathname !== "/dashboard/billing" && pathname !== "/dashboard/settings");
+  const isMainDashboard = Boolean(user && pathname === dashboardHref);
 
   const logout = () => {
     clearSession();
@@ -29,11 +28,17 @@ export default function Navbar({ title = "DMAG TalentOS" }) {
           </Link>
           {user ? (
             <nav className="hidden items-center gap-1 sm:flex" aria-label="Main">
-              <Link href={dashboardHref} className={linkClass(isDashboard)}>
+              <Link href={dashboardHref} className={linkClass(isMainDashboard)}>
                 Dashboard
               </Link>
               {user.role === "Admin" ? (
                 <>
+                  <Link href="/dashboard/hr" className={linkClass(pathname === "/dashboard/hr")}>
+                    HR
+                  </Link>
+                  <Link href="/dashboard/recruiter" className={linkClass(pathname === "/dashboard/recruiter")}>
+                    Recruiting
+                  </Link>
                   <Link href="/dashboard/billing" className={linkClass(pathname === "/dashboard/billing")}>
                     Billing
                   </Link>
@@ -41,6 +46,11 @@ export default function Navbar({ title = "DMAG TalentOS" }) {
                     Settings
                   </Link>
                 </>
+              ) : null}
+              {user.role === "HR" ? (
+                <Link href="/dashboard/recruiter" className={linkClass(pathname === "/dashboard/recruiter")}>
+                  Recruiting
+                </Link>
               ) : null}
             </nav>
           ) : null}

@@ -34,6 +34,9 @@ export default function KanbanBoard({ board = [], onMove }) {
               >
                 <p className="font-medium text-slate-800">{item.fullName}</p>
                 <p className="text-slate-500">{item.email}</p>
+                <p className="font-mono text-[10px] text-slate-400" title="Use this in Hire form or interviews">
+                  ID: {item._id}
+                </p>
                 <p className="text-slate-500">AI Score: {item.aiScore}</p>
               </div>
             ))}
