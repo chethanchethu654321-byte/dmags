@@ -1,0 +1,36 @@
+{
+  "name": "talentos-backend",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "test": "jest --runInBand",
+    "qa:test": "jest --runInBand --json --outputFile=reports/qa-test-report.json && node scripts/write-qa-summary.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.6.2",
+    "morgan": "^1.10.0",
+    "openai": "^4.77.0",
+    "nodemailer": "^6.9.16",
+    "pdfkit": "^0.15.0",
+    "razorpay": "^2.9.5",
+    "stripe": "^17.4.0",
+    "twilio": "^5.4.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.1.4",
+    "nodemon": "^3.1.4"
+    ,
+    "supertest": "^7.1.1"
+  }
+}

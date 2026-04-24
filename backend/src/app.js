@@ -1,0 +1,101 @@
+const express = require("express");
+const cors = require("cors");
+const morgan = require("morgan");
+const { getCorsOptions, helmetMiddleware } = require("./middlewares/configureSecurity");
+const optionalJwt = require("./middlewares/optionalJwt");
+const activityLogger = require("./middlewares/activityLogger");
+const asyncHandler = require("./middlewares/asyncHandler");
+const { handleStripeWebhook } = require("./controllers/stripeWebhookController");
+const { handleRazorpayWebhook } = require("./controllers/razorpayWebhookController");
+
+const authRoutes = require("./routes/authRoutes");
+const companyRoutes = require("./routes/companyRoutes");
+const billingRoutes = require("./routes/billingRoutes");
+const auditRoutes = require("./routes/auditRoutes");
+const integrationsRoutes = require("./routes/integrationsRoutes");
+const jobRoutes = require("./routes/jobRoutes");
+const candidateRoutes = require("./routes/candidateRoutes");
+const pipelineRoutes = require("./routes/pipelineRoutes");
+const employeeRoutes = require("./routes/employeeRoutes");
+const attendanceRoutes = require("./routes/attendanceRoutes");
+const leaveRoutes = require("./routes/leaveRoutes");
+const payrollRoutes = require("./routes/payrollRoutes");
+const aiRoutes = require("./routes/aiRoutes");
+const interviewRoutes = require("./routes/interviewRoutes");
+const offerRoutes = require("./routes/offerRoutes");
+const reimbursementRoutes = require("./routes/reimbursementRoutes");
+const holidayRoutes = require("./routes/holidayRoutes");
+const shiftRoutes = require("./routes/shiftRoutes");
+const policyRoutes = require("./routes/policyRoutes");
+const payrollAdvancedRoutes = require("./routes/payrollAdvancedRoutes");
+const performanceRoutes = require("./routes/performanceRoutes");
+const analyticsRoutes = require("./routes/analyticsRoutes");
+
+const app = express();
+
+app.use(helmetMiddleware);
+app.use(cors(getCorsOptions()));
+
+app.post(
+  "/api/billing/webhooks/stripe",
+  express.raw({ type: "application/json" }),
+  asyncHandler(handleStripeWebhook)
+);
+app.post(
+  "/api/billing/webhooks/razorpay",
+  express.raw({ type: "application/json" }),
+  asyncHandler(handleRazorpayWebhook)
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(optionalJwt);
+app.use(activityLogger);
+
+if (process.env.NODE_ENV !== "test") {
+  const format = process.env.NODE_ENV === "production" ? "combined" : "dev";
+  app.use(morgan(format));
+}
+
+app.get("/health", (req, res) => res.json({ status: "ok" }));
+
+app.use("/api/auth", authRoutes);
+app.use("/api/billing", billingRoutes);
+app.use("/api/audit", auditRoutes);
+app.use("/api/integrations", integrationsRoutes);
+app.use("/api/company", companyRoutes);
+app.use("/api/jobs", jobRoutes);
+app.use("/api/candidates", candidateRoutes);
+app.use("/api/pipeline", pipelineRoutes);
+app.use("/api/employees", employeeRoutes);
+app.use("/api/attendance", attendanceRoutes);
+app.use("/api/leaves", leaveRoutes);
+app.use("/api/payroll", payrollRoutes);
+app.use("/api/ai", aiRoutes);
+app.use("/api/interviews", interviewRoutes);
+app.use("/api/offers", offerRoutes);
+app.use("/api/reimbursements", reimbursementRoutes);
+app.use("/api/holidays", holidayRoutes);
+app.use("/api/shifts", shiftRoutes);
+app.use("/api/policies", policyRoutes);
+app.use("/api/payroll-advanced", payrollAdvancedRoutes);
+app.use("/api/performance", performanceRoutes);
+app.use("/api/analytics", analyticsRoutes);
+
+app.use((req, res) => {
+  return res.status(404).json({ message: "Route not found" });
+});
+
+app.use((err, req, res, next) => {
+  if (err.name !== "CastError") {
+    console.error(err);
+  }
+  if (err.name === "CastError") {
+    return res.status(400).json({ message: "Invalid identifier format" });
+  }
+  if (err.code === 11000) {
+    return res.status(409).json({ message: "Duplicate record constraint violation" });
+  }
+  return res.status(500).json({ message: "Internal server error" });
+});
+
+module.exports = app;

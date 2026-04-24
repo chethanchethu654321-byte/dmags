@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Navbar from "@/components/Navbar";
+import { apiRequest } from "@/lib/api";
+import { roleRoutes } from "@/lib/auth";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [form, setForm] = useState({ email: "", password: "", workspaceSlug: "" });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const body = {
+        email: form.email,
+        password: form.password,
+        ...(form.workspaceSlug.trim() ? { workspaceSlug: form.workspaceSlug.trim().toLowerCase() } : {})
+      };
+      const data = await apiRequest("/auth/login", {
+        method: "POST",
+        body: JSON.stringify(body)
+      });
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      if (data.company) {
+        localStorage.setItem("company", JSON.stringify(data.company));
+      } else {
+        localStorage.removeItem("company");
+      }
+      const dest = roleRoutes[data.user.role] || "/dashboard";
+      if (data.user.role === "Admin" && data.company && !data.company.onboardingCompletedAt) {
+        router.replace("/onboarding");
+        return;
+      }
+      router.replace(dest);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Navbar />
+      <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
+        <div className="card">
+          <h1 className="text-2xl font-bold text-slate-900">Sign in</h1>
+          <p className="mt-2 text-sm text-slate-600">Use your work email. If your email is on multiple workspaces, enter your workspace slug.</p>
+          <form onSubmit={onSubmit} className="mt-8 space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Workspace slug (optional)</label>
+              <input
+                className="input-field"
+                value={form.workspaceSlug}
+                onChange={(e) => setForm({ ...form, workspaceSlug: e.target.value })}
+                placeholder="e.g. acme-inc"
+              />
+              <p className="mt-1 text-xs text-slate-500">Shown after signup and in Settings. Required if your email exists on more than one tenant.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+              <input
+                className="input-field"
+                type="email"
+                required
+                autoComplete="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
+              <input
+                className="input-field"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+            </div>
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
+            <button type="submit" className="btn-primary" disabled={loading}>
+              {loading ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+          <p className="mt-6 text-center text-sm text-slate-600">
+            New to TalentOS?{" "}
+            <Link href="/signup" className="font-semibold text-indigo-600 hover:text-indigo-500">
+              Create a workspace
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,133 @@
+const Leave = require("../models/Leave");
+const Employee = require("../models/Employee");
+const LeaveBalance = require("../models/LeaveBalance");
+const { notifyNewLeaveRequest, notifyLeaveApplicant } = require("../services/notificationEvents");
+const { findEmployeeForUser } = require("../services/accessScope");
+
+const calculateLeaveDays = (fromDate, toDate) => {
+  const from = new Date(fromDate);
+  const to = new Date(toDate);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to < from) return null;
+  const diff = Math.floor((to - from) / (24 * 60 * 60 * 1000)) + 1;
+  return diff;
+};
+
+const applyLeave = async (req, res) => {
+  const { employeeId, fromDate, toDate, leaveType = "Annual", reason } = req.body;
+  if (!employeeId || !fromDate || !toDate || !reason) {
+    return res.status(400).json({ message: "employeeId, fromDate, toDate, reason are required" });
+  }
+
+  const employee = await Employee.findOne({ _id: employeeId, companyId: req.user.companyId }).select("_id").lean();
+  if (!employee) return res.status(404).json({ message: "Employee not found in this tenant" });
+  if (req.user.role === "Employee") {
+    const selfEmployee = await Employee.findOne({
+      _id: employeeId,
+      companyId: req.user.companyId,
+      userId: req.user.userId
+    })
+      .select("_id")
+      .lean();
+    if (!selfEmployee) return res.status(403).json({ message: "Employees can apply leave only for themselves" });
+  }
+
+  const days = calculateLeaveDays(fromDate, toDate);
+  if (!days) return res.status(400).json({ message: "Invalid leave date range" });
+
+  const leave = await Leave.create({
+    ...req.body,
+    leaveType,
+    days,
+    companyId: req.user.companyId
+  });
+  void notifyNewLeaveRequest(leave, req.user.companyId);
+  return res.status(201).json(leave);
+};
+
+const updateLeaveStatus = async (req, res) => {
+  const { status } = req.body;
+  if (!["Approved", "Rejected"].includes(status)) {
+    return res.status(400).json({ message: "Status must be Approved or Rejected" });
+  }
+
+  const leaveRecord = await Leave.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!leaveRecord) return res.status(404).json({ message: "Leave not found" });
+
+  if (status === "Approved" && leaveRecord.status !== "Approved") {
+    const year = new Date(leaveRecord.fromDate).getUTCFullYear();
+    const balance = await LeaveBalance.findOneAndUpdate(
+      {
+        companyId: req.user.companyId,
+        employeeId: leaveRecord.employeeId,
+        leaveType: leaveRecord.leaveType,
+        year
+      },
+      { $setOnInsert: { allocated: 12, used: 0 } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    const available = balance.allocated - balance.used;
+    if (leaveRecord.days > available) {
+      return res.status(409).json({ message: "Insufficient leave balance" });
+    }
+
+    balance.used += leaveRecord.days;
+    await balance.save();
+  }
+
+  if (status === "Rejected" && leaveRecord.status === "Approved") {
+    const year = new Date(leaveRecord.fromDate).getUTCFullYear();
+    const balance = await LeaveBalance.findOne({
+      companyId: req.user.companyId,
+      employeeId: leaveRecord.employeeId,
+      leaveType: leaveRecord.leaveType,
+      year
+    });
+    if (balance) {
+      balance.used = Math.max(0, balance.used - leaveRecord.days);
+      await balance.save();
+    }
+  }
+
+  const leave = await Leave.findOneAndUpdate(
+    { _id: req.params.id, companyId: req.user.companyId },
+    { status },
+    { new: true }
+  );
+  void notifyLeaveApplicant({ leave, status, companyId: req.user.companyId });
+  return res.json(leave);
+};
+
+const listLeaves = async (req, res) => {
+  if (req.user.role === "Recruiter") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+
+  const page = Math.max(Number(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const skip = (page - 1) * limit;
+
+  const filter = { companyId: req.user.companyId };
+  if (req.user.role === "Employee") {
+    const self = await findEmployeeForUser(req.user.companyId, req.user.userId);
+    if (!self) {
+      return res.json({ page: 1, limit, data: [] });
+    }
+    filter.employeeId = self._id;
+  } else if (req.user.role !== "Admin" && req.user.role !== "HR") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+
+  const leaves = await Leave.find(filter)
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+  return res.json({ page, limit, data: leaves });
+};
+
+module.exports = {
+  applyLeave,
+  updateLeaveStatus,
+  listLeaves
+};

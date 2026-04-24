@@ -1,0 +1,17 @@
+const mongoose = require("mongoose");
+
+const jobSchema = new mongoose.Schema(
+  {
+    companyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, required: true },
+    department: { type: String, trim: true },
+    status: { type: String, enum: ["Open", "Closed", "Paused"], default: "Open" },
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" }
+  },
+  { timestamps: true }
+);
+
+jobSchema.index({ companyId: 1, createdAt: -1 });
+
+module.exports = mongoose.model("Job", jobSchema);

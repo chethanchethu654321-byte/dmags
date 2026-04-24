@@ -1,0 +1,20 @@
+const express = require("express");
+const {
+  getCompanyProfile,
+  updateCompanyProfile,
+  completeOnboarding,
+  createUserInTenant
+} = require("../controllers/companyController");
+const { auth, requireRoles } = require("../middlewares/auth");
+const asyncHandler = require("../middlewares/asyncHandler");
+const requirePermission = require("../middlewares/requirePermission");
+
+const router = express.Router();
+
+router.use(auth);
+router.get("/profile", asyncHandler(getCompanyProfile));
+router.patch("/profile", requireRoles("Admin"), requirePermission("company.settings"), asyncHandler(updateCompanyProfile));
+router.post("/onboarding/complete", requireRoles("Admin"), asyncHandler(completeOnboarding));
+router.post("/users", requireRoles("Admin"), asyncHandler(createUserInTenant));
+
+module.exports = router;

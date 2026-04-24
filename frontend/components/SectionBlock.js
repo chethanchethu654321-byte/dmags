@@ -1,0 +1,13 @@
+"use client";
+
+export default function SectionBlock({ title, children, rightSlot }) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+        {rightSlot}
+      </div>
+      {children}
+    </section>
+  );
+}
