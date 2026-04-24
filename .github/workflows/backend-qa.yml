@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Ensure reports directory exists
+        run: mkdir -p reports
+
       - name: Run backend QA suite
         env:
           JWT_SECRET: ci-qa-secret

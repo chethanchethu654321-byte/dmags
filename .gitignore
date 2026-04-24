@@ -19,7 +19,8 @@ Thumbs.db
 
 # Test / coverage
 coverage/
-backend/reports/
+# Keep backend/reports/ in git (.gitkeep) so CI can write qa-test-report.json; ignore generated files only
+backend/reports/*.json
 
 # IDE
 .idea/
