@@ -56,6 +56,14 @@ if (process.env.NODE_ENV !== "test") {
   app.use(morgan(format));
 }
 
+app.get("/", (req, res) =>
+  res.json({
+    service: "TalentOS API",
+    status: "running",
+    healthCheck: "/health",
+    hint: "All application routes are under /api (e.g. POST /api/auth/login). Deploy the Next.js app separately (e.g. Vercel) for the website."
+  })
+);
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 app.use("/api/auth", authRoutes);

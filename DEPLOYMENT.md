@@ -185,6 +185,12 @@ After adding variables, click **“Save Deploy”** or trigger **“Manual Deplo
 1. On your Render service page, at the top you will see **URL**, e.g. `https://talentos-api.onrender.com`.
 2. **Copy it.** Your frontend will call **`https://YOUR-SERVICE.onrender.com/api`** (note the `/api` at the end).
 
+**Opening the Render link in the browser**
+
+- The API is **not a website** at the root URL. Use **`https://yourservice.onrender.com/health`** to confirm it is running (`{"status":"ok"}`).
+- The latest code adds a small JSON message at **`/`** so the link does not look “broken.” If you still see **`{"message":"Route not found"}`** at `/`, redeploy Render after pushing the newest `backend` code from this repo.
+- End users open your **Vercel** URL for pages; the Render URL is only for **`/api/...`** calls from that site.
+
 ### B4 — Stripe / Razorpay webhooks (only if you use billing)
 
 - **Stripe:** Dashboard → Developers → Webhooks → Add endpoint:  
@@ -198,14 +204,28 @@ After adding variables, click **“Save Deploy”** or trigger **“Manual Deplo
 
 ## Part C — Vercel (frontend)
 
+### If Vercel says “vercel.json required to deploy projects with multiple services”
+
+That message appears when **Root Directory** is set to the **whole repository** (`.`). Vercel then sees both `frontend` and `backend` and tries to treat them as two services.
+
+**What to do (recommended for this project):**
+
+1. Do **not** paste Vercel’s suggested `experimentalServices` JSON unless you intentionally want to run the **Node API on Vercel too**. This project is designed with the **API on Render** and only the **website on Vercel**.
+2. Click **Edit** next to **Root Directory**.
+3. Change it from `./` to **`frontend`** (pick the folder that contains the Next.js `package.json`).
+4. Click **Refresh** on the warning if it appears, or continue—after the root is `frontend`, the multi-service warning should go away.
+5. Then click **Deploy**.
+
+---
+
 ### C1 — New project
 
 1. Open **[https://vercel.com](https://vercel.com)** and log in (GitHub is easiest).
 2. Click **“Add New…”** → **“Project”**.
 3. **Import** the same Git repository you used on Render.
-4. Before clicking Deploy, open **“Configure Project”** or **“Root Directory”**:
+4. **Before clicking Deploy**, set **Root Directory** (this step avoids the multi-service error above):
    - Click **Edit** next to Root Directory (or **“Configure”**).
-   - Select the **`frontend`** folder as the root (the folder that contains **its own** `package.json` for Next.js).
+   - Select the **`frontend`** folder as the root (the folder that contains **its own** `package.json` for Next.js). It must **not** stay as `./` (repository root).
 5. **Framework Preset** should auto-detect **Next.js**. Leave defaults unless Vercel suggests otherwise.
 6. Expand **“Environment Variables”** and add:
 
