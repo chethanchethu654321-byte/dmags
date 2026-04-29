@@ -104,12 +104,14 @@ export default function BillingPage() {
   const c = state?.company;
 
   return (
-    <DashboardShell title="Billing">
+    <DashboardShell
+      title="Billing & subscription"
+      description="Manage your TalentOS plan, payment status, invoices, and upgrade flow without mixing billing with employee payroll."
+      primaryAction={{ label: "Upgrade plan", href: "#plans" }}
+      breadcrumbs={[{ label: "Dashboard", href: "/dashboard/admin" }, { label: "Billing" }]}
+      allowedRoles={["Admin"]}
+    >
       <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Billing & plans</h1>
-          <p className="mt-1 text-sm text-slate-600">Manage subscription, payment provider, and invoices.</p>
-        </div>
         {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p> : null}
         {state?.meta?.billing?.paymentGraceActive ? (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -156,7 +158,7 @@ export default function BillingPage() {
           </div>
         ) : null}
 
-        <div>
+        <div id="plans">
           <h2 className="text-lg font-semibold text-slate-900">Available plans</h2>
           <p className="mt-1 text-sm text-slate-600">Checkout uses your configured Stripe prices or Razorpay plan IDs in production.</p>
           <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -198,7 +200,7 @@ export default function BillingPage() {
           </div>
         </div>
 
-        <div>
+        <div id="invoices">
           <h2 className="text-lg font-semibold text-slate-900">Invoices</h2>
           <InvoicesTable onDownload={downloadPdf} />
         </div>

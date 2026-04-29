@@ -141,16 +141,18 @@ export default function SettingsPage() {
   const canWhatsApp = Boolean(integrations?.whatsappConfigured && integrations?.planFeatures?.integrationsMessaging);
 
   return (
-    <DashboardShell title="Workspace settings">
+    <DashboardShell
+      title="Workspace settings"
+      description="Manage company profile, users and roles, notification preferences, and security visibility for your workspace."
+      primaryAction={{ label: "Add teammate", href: "#users-roles" }}
+      breadcrumbs={[{ label: "Dashboard", href: "/dashboard/admin" }, { label: "Settings" }]}
+      allowedRoles={["Admin"]}
+    >
       <div className="space-y-10">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
-          <p className="mt-1 text-sm text-slate-600">Company profile, notifications, integrations, and compliance logs.</p>
-        </div>
         {message ? <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p> : null}
         {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p> : null}
 
-        <section className="card">
+        <section id="company-profile" className="card">
           <h2 className="text-lg font-semibold text-slate-900">Company profile</h2>
           <form onSubmit={saveProfile} className="mt-4 max-w-lg space-y-4">
             <div>
@@ -181,7 +183,7 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        <section className="card">
+        <section id="users-roles" className="card">
           <h2 className="text-lg font-semibold text-slate-900">Teammates (logins & roles)</h2>
           <p className="mt-1 text-sm text-slate-600">
             Add people who can sign in to this workspace. Choose their <strong>role</strong> (what they are allowed to do). This is not the same as “employee records” for payroll—that happens on the HR dashboard when you hire someone from a candidate.
@@ -282,7 +284,7 @@ export default function SettingsPage() {
           </section>
         ) : null}
 
-        <section className="card">
+        <section id="audit" className="card">
           <h2 className="text-lg font-semibold text-slate-900">Audit log</h2>
           <p className="mt-1 text-sm text-slate-600">Immutable record of security-relevant actions.</p>
           <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto text-sm">

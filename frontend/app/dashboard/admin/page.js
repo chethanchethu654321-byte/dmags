@@ -1,262 +1,330 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import DashboardAnalytics from "@/components/DashboardAnalytics";
 import SectionBlock from "@/components/SectionBlock";
+import FeedbackBanner from "@/components/FeedbackBanner";
+import InfoCard from "@/components/InfoCard";
 import { apiRequest } from "@/lib/api";
 import { asApiList } from "@/lib/apiList";
-import FeedbackBanner from "@/components/FeedbackBanner";
-import { getUser } from "@/lib/auth";
-import ValidatedInput from "@/components/ValidatedInput";
-import ActionListSection from "@/components/ActionListSection";
+import { getCompany } from "@/lib/auth";
+
+function startOfToday() {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function formatDate(value) {
+  if (!value) return "Not available";
+  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function StatGrid({ items }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((item) => (
+        <InfoCard key={item.title} title={item.title} value={item.value} subtitle={item.subtitle} />
+      ))}
+    </div>
+  );
+}
+
+function QuickActions({ actions }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {actions.map((action) => (
+        <Link key={action.label} href={action.href} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+          <p className="text-sm font-semibold text-slate-900">{action.label}</p>
+          <p className="mt-1 text-sm text-slate-600">{action.description}</p>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ message }) {
+  return <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">{message}</p>;
+}
 
 export default function AdminDashboard() {
-  const [payrollData, setPayrollData] = useState([]);
-  const [cycles, setCycles] = useState([]);
-  const [okrs, setOkrs] = useState([]);
-  const [ratings, setRatings] = useState([]);
-  const [payrollForm, setPayrollForm] = useState({
-    employeeId: "",
-    month: "",
-    name: "",
-    componentType: "Earning",
-    amount: ""
+  const [data, setData] = useState({
+    loading: true,
+    error: "",
+    employees: [],
+    jobs: [],
+    pipeline: [],
+    leaves: [],
+    reimbursements: [],
+    payroll: [],
+    interviews: [],
+    cycles: [],
+    okrs: [],
+    ratings: [],
+    billing: null
   });
-  const [bonusForm, setBonusForm] = useState({
-    employeeId: "",
-    month: "",
-    amount: "",
-    reason: ""
-  });
-  const [revisionForm, setRevisionForm] = useState({
-    employeeId: "",
-    revisedSalary: "",
-    effectiveFrom: "",
-    reason: ""
-  });
-  const [cycleForm, setCycleForm] = useState({
-    name: "",
-    startDate: "",
-    endDate: "",
-    status: "Planned"
-  });
-  const [okrForm, setOkrForm] = useState({
-    employeeId: "",
-    title: "",
-    quarter: "",
-    keyResults: [{ title: "", targetValue: 100, currentValue: 0 }]
-  });
-  const [ratingForm, setRatingForm] = useState({
-    cycleId: "",
-    employeeId: "",
-    score: 3,
-    feedback: ""
-  });
-  const [feedback, setFeedback] = useState({ message: "", type: "info" });
-  const [cycleSearch, setCycleSearch] = useState("");
-  const [okrSearch, setOkrSearch] = useState("");
-  const [cyclePage, setCyclePage] = useState(1);
-  const [okrPage, setOkrPage] = useState(1);
-  const pageSize = 5;
-  const role = getUser()?.role;
-  const canManageAdmin = role === "Admin";
-  const payrollErrors = {
-    employeeId: payrollForm.employeeId ? "" : "Required",
-    month: payrollForm.month ? "" : "Required",
-    name: payrollForm.name ? "" : "Required",
-    amount: payrollForm.amount ? "" : "Required"
-  };
-  const cycleErrors = {
-    name: cycleForm.name ? "" : "Required",
-    startDate: cycleForm.startDate ? "" : "Required",
-    endDate: cycleForm.endDate ? "" : "Required"
-  };
-  const okrErrors = {
-    employeeId: okrForm.employeeId ? "" : "Required",
-    title: okrForm.title ? "" : "Required",
-    quarter: okrForm.quarter ? "" : "Required"
-  };
-
-  const loadAll = async () => {
-    const [payroll, appraisalCycles, allOkrs] = await Promise.all([
-      apiRequest("/payroll"),
-      apiRequest("/performance/cycles"),
-      apiRequest("/performance/okrs")
-    ]);
-    setPayrollData(payroll?.data || []);
-    const cycleRows = asApiList(appraisalCycles);
-    setCycles(cycleRows);
-    setOkrs(asApiList(allOkrs));
-    if (cycleRows.length) {
-      const list = await apiRequest(`/performance/ratings/${cycleRows[0]._id}`);
-      setRatings(asApiList(list));
-    }
-  };
 
   useEffect(() => {
-    loadAll().catch(() => null);
+    let active = true;
+    (async () => {
+      try {
+        const [
+          employees,
+          jobs,
+          pipeline,
+          leaves,
+          reimbursements,
+          payroll,
+          interviews,
+          cycles,
+          okrs,
+          billing
+        ] = await Promise.all([
+          apiRequest("/employees").catch(() => ({ data: [] })),
+          apiRequest("/jobs").catch(() => ({ data: [] })),
+          apiRequest("/pipeline").catch(() => []),
+          apiRequest("/leaves").catch(() => ({ data: [] })),
+          apiRequest("/reimbursements").catch(() => ({ data: [] })),
+          apiRequest("/payroll").catch(() => ({ data: [] })),
+          apiRequest("/interviews").catch(() => ({ data: [] })),
+          apiRequest("/performance/cycles").catch(() => ({ data: [] })),
+          apiRequest("/performance/okrs").catch(() => ({ data: [] })),
+          apiRequest("/billing/state").catch(() => null)
+        ]);
+
+        const cycleRows = asApiList(cycles);
+        const ratings = cycleRows.length ? await apiRequest(`/performance/ratings/${cycleRows[0]._id}`).catch(() => ({ data: [] })) : { data: [] };
+
+        if (!active) return;
+        setData({
+          loading: false,
+          error: "",
+          employees: employees?.data || [],
+          jobs: jobs?.data || [],
+          pipeline: Array.isArray(pipeline) ? pipeline : [],
+          leaves: leaves?.data || [],
+          reimbursements: asApiList(reimbursements),
+          payroll: payroll?.data || [],
+          interviews: asApiList(interviews),
+          cycles: cycleRows,
+          okrs: asApiList(okrs),
+          ratings: asApiList(ratings),
+          billing
+        });
+      } catch (error) {
+        if (!active) return;
+        setData((current) => ({ ...current, loading: false, error: error.message || "Unable to load dashboard." }));
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const addPayrollComponent = async () => {
-    if (!payrollForm.employeeId || !payrollForm.month || !payrollForm.name || !payrollForm.amount) {
-      setFeedback({ message: "Payroll component form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/payroll-advanced/components", {
-      method: "POST",
-      body: JSON.stringify(payrollForm)
-    });
-    setFeedback({ message: "Variable payroll component added.", type: "success" });
-  };
+  const company = getCompany();
+  const pipelineTotal = useMemo(
+    () => data.pipeline.reduce((sum, column) => sum + (typeof column.totalCount === "number" ? column.totalCount : column.items?.length || 0), 0),
+    [data.pipeline]
+  );
+  const pendingLeaves = data.leaves.filter((item) => item.status === "Pending");
+  const pendingReimbursements = data.reimbursements.filter((item) => item.status === "Pending");
+  const todayStart = startOfToday();
+  const interviewsToday = data.interviews.filter((item) => item.scheduledAt && new Date(item.scheduledAt) >= todayStart);
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const payrollThisMonth = data.payroll.filter((item) => String(item.month || "").startsWith(currentMonth));
+  const subscriptionStatus = data.billing?.company?.subscriptionStatus || company?.subscriptionStatus || "Unknown";
+  const planSlug = data.billing?.company?.planSlug || company?.planSlug || "Trial";
 
-  const addBonus = async () => {
-    if (!bonusForm.employeeId || !bonusForm.month || !bonusForm.amount) {
-      setFeedback({ message: "Bonus form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/payroll-advanced/bonus", {
-      method: "POST",
-      body: JSON.stringify(bonusForm)
-    });
-    setFeedback({ message: "Bonus granted.", type: "success" });
-  };
+  const kpis = [
+    { title: "Total employees", value: data.loading ? "..." : data.employees.length, subtitle: "Active people records" },
+    { title: "Active jobs", value: data.loading ? "..." : data.jobs.length, subtitle: "Open hiring requirements" },
+    { title: "Candidates in pipeline", value: data.loading ? "..." : pipelineTotal, subtitle: "Across all stages" },
+    { title: "Pending leaves", value: data.loading ? "..." : pendingLeaves.length, subtitle: "Needs approval review" },
+    { title: "Pending reimbursements", value: data.loading ? "..." : pendingReimbursements.length, subtitle: "Awaiting finance action" },
+    { title: "Payroll this month", value: data.loading ? "..." : payrollThisMonth.length ? "Generated" : "Pending", subtitle: currentMonth },
+    { title: "Subscription", value: data.loading ? "..." : subscriptionStatus, subtitle: `Plan: ${planSlug}` },
+    { title: "Performance cycles", value: data.loading ? "..." : data.cycles.length, subtitle: `${data.okrs.length} OKRs, ${data.ratings.length} ratings` }
+  ];
 
-  const reviseSalary = async () => {
-    if (!revisionForm.employeeId || !revisionForm.revisedSalary || !revisionForm.effectiveFrom) {
-      setFeedback({ message: "Salary revision form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/payroll-advanced/salary-revision", {
-      method: "POST",
-      body: JSON.stringify(revisionForm)
-    });
-    setFeedback({ message: "Salary revision saved.", type: "success" });
-  };
+  const attentionItems = [
+    { label: "Pending leave approvals", value: pendingLeaves.length, href: "/dashboard/hr#leaves" },
+    { label: "Pending reimbursement approvals", value: pendingReimbursements.length, href: "/dashboard/hr#reimbursements" },
+    { label: "Payroll not generated", value: payrollThisMonth.length ? 0 : 1, href: "#payroll" },
+    { label: "Interviews scheduled today", value: interviewsToday.length, href: "/dashboard/recruiter#interviews" },
+    { label: "Subscription health", value: subscriptionStatus, href: "/dashboard/billing" }
+  ];
 
-  const createCycle = async () => {
-    if (!cycleForm.name || !cycleForm.startDate || !cycleForm.endDate) {
-      setFeedback({ message: "Cycle form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/performance/cycles", {
-      method: "POST",
-      body: JSON.stringify(cycleForm)
-    });
-    await loadAll();
-    setFeedback({ message: "Appraisal cycle created.", type: "success" });
-  };
-
-  const createOKR = async () => {
-    if (!okrForm.employeeId || !okrForm.title || !okrForm.quarter) {
-      setFeedback({ message: "OKR form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/performance/okrs", {
-      method: "POST",
-      body: JSON.stringify(okrForm)
-    });
-    await loadAll();
-    setFeedback({ message: "OKR created.", type: "success" });
-  };
-
-  const submitRating = async () => {
-    if (!ratingForm.cycleId || !ratingForm.employeeId || !ratingForm.score) {
-      setFeedback({ message: "Rating form is incomplete.", type: "error" });
-      return;
-    }
-    await apiRequest("/performance/ratings", {
-      method: "POST",
-      body: JSON.stringify(ratingForm)
-    });
-    await loadAll();
-    setFeedback({ message: "Rating submitted.", type: "success" });
-  };
-
-  const filteredCycles = cycles.filter((item) => item.name?.toLowerCase().includes(cycleSearch.toLowerCase()));
-  const filteredOkrs = okrs.filter((item) => item.title?.toLowerCase().includes(okrSearch.toLowerCase()));
-  const pagedCycles = filteredCycles.slice((cyclePage - 1) * pageSize, cyclePage * pageSize);
-  const pagedOkrs = filteredOkrs.slice((okrPage - 1) * pageSize, okrPage * pageSize);
+  const recentActivity = [
+    ...data.interviews.slice(0, 3).map((item) => ({
+      title: item.candidateId?.fullName || "Interview scheduled",
+      detail: `${item.status || "Scheduled"} · ${formatDate(item.scheduledAt)}`
+    })),
+    ...data.payroll.slice(0, 2).map((item) => ({
+      title: item.employeeId?.userId?.name || item.employeeId || "Payroll record",
+      detail: `${item.month || "Current cycle"} · ${item.status || "Processed"}`
+    }))
+  ].slice(0, 5);
 
   return (
-    <DashboardShell title="Admin Dashboard">
-      <div className="space-y-4">
-        <FeedbackBanner message={feedback.message} type={feedback.type} />
-        <SectionBlock title="Enterprise Analytics">
-          <DashboardAnalytics />
-        </SectionBlock>
-        <div className="grid gap-4 xl:grid-cols-3">
-          <SectionBlock title="Payroll Advanced">
-            <div className="space-y-2">
-              <ValidatedInput placeholder="Employee ID" value={payrollForm.employeeId} error={payrollErrors.employeeId} onChange={(e) => setPayrollForm({ ...payrollForm, employeeId: e.target.value })} />
-              <ValidatedInput placeholder="Month (YYYY-MM)" value={payrollForm.month} error={payrollErrors.month} onChange={(e) => setPayrollForm({ ...payrollForm, month: e.target.value })} />
-              <ValidatedInput placeholder="Component Name" value={payrollForm.name} error={payrollErrors.name} onChange={(e) => setPayrollForm({ ...payrollForm, name: e.target.value })} />
-              <ValidatedInput placeholder="Amount" value={payrollForm.amount} error={payrollErrors.amount} onChange={(e) => setPayrollForm({ ...payrollForm, amount: e.target.value })} />
-              <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={addPayrollComponent}>Add Variable Component</button>
-              <ValidatedInput placeholder="Bonus Employee ID" value={bonusForm.employeeId} onChange={(e) => setBonusForm({ ...bonusForm, employeeId: e.target.value })} />
-              <ValidatedInput placeholder="Bonus Month" value={bonusForm.month} onChange={(e) => setBonusForm({ ...bonusForm, month: e.target.value })} />
-              <ValidatedInput placeholder="Bonus Amount" value={bonusForm.amount} onChange={(e) => setBonusForm({ ...bonusForm, amount: e.target.value })} />
-              <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={addBonus}>Grant Bonus</button>
-              <ValidatedInput placeholder="Revision Employee ID" value={revisionForm.employeeId} onChange={(e) => setRevisionForm({ ...revisionForm, employeeId: e.target.value })} />
-              <ValidatedInput placeholder="Revised Salary" value={revisionForm.revisedSalary} onChange={(e) => setRevisionForm({ ...revisionForm, revisedSalary: e.target.value })} />
-              <ValidatedInput type="date" value={revisionForm.effectiveFrom} onChange={(e) => setRevisionForm({ ...revisionForm, effectiveFrom: e.target.value })} />
-              <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={reviseSalary}>Save Salary Revision</button>
+    <DashboardShell
+      title="Admin dashboard"
+      description="Business control center for recruitment, people operations, payroll readiness, performance, and subscription health."
+      primaryAction={{ label: "Add Employee", href: "/dashboard/hr#employees" }}
+      breadcrumbs={[{ label: "Dashboard" }, { label: "Admin" }]}
+      allowedRoles={["Admin"]}
+    >
+      <div className="space-y-6">
+        <FeedbackBanner message={data.error} type="error" />
+
+        <section className="rounded-3xl border border-slate-200 bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-6 text-white shadow-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="text-sm text-slate-200">{company?.name || "DMAG TalentOS"}</p>
+              <h2 className="mt-2 text-2xl font-semibold">Welcome back</h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-300">
+                Today is {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
+                Monitor critical HR operations, hiring, payroll, and billing from one place.
+              </p>
             </div>
-            <p className="mt-2 text-xs text-slate-600">Recent payroll records: {payrollData.length}</p>
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white">Plan: {planSlug}</span>
+              <span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-medium text-emerald-100">
+                Subscription: {subscriptionStatus}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <StatGrid items={kpis} />
+
+        <SectionBlock title="Quick actions">
+          <QuickActions
+            actions={[
+              { label: "Add Employee", description: "Create or convert a hire into an employee record.", href: "/dashboard/hr#employees" },
+              { label: "Create Job", description: "Open a new hiring requirement for recruiters.", href: "/dashboard/recruiter#jobs" },
+              { label: "Add Candidate", description: "Move new applicants into the ATS pipeline.", href: "/dashboard/recruiter#candidates" },
+              { label: "Run Payroll", description: "Review payroll readiness and current month status.", href: "#payroll" },
+              { label: "Add User", description: "Create a new workspace login with the right role.", href: "/dashboard/settings#users-roles" },
+              { label: "View Billing", description: "Review plan, invoices, and subscription warnings.", href: "/dashboard/billing" }
+            ]}
+          />
+        </SectionBlock>
+
+        <div className="grid gap-6 xl:grid-cols-[1.2fr,0.8fr]">
+          <SectionBlock title="Attention required">
+            <div className="space-y-3">
+              {attentionItems.map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100"
+                >
+                  <span>{item.label}</span>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-900">{item.value}</span>
+                </Link>
+              ))}
+            </div>
           </SectionBlock>
-          <SectionBlock title="Appraisal Cycles">
-            <ActionListSection
-              formSlot={
-                <div className="space-y-2">
-                  <ValidatedInput placeholder="Cycle Name" value={cycleForm.name} error={cycleErrors.name} onChange={(e) => setCycleForm({ ...cycleForm, name: e.target.value })} />
-                  <ValidatedInput type="date" value={cycleForm.startDate} error={cycleErrors.startDate} onChange={(e) => setCycleForm({ ...cycleForm, startDate: e.target.value })} />
-                  <ValidatedInput type="date" value={cycleForm.endDate} error={cycleErrors.endDate} onChange={(e) => setCycleForm({ ...cycleForm, endDate: e.target.value })} />
-                  <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={createCycle}>Create Cycle</button>
+
+          <SectionBlock title="Recent activity">
+            {recentActivity.length ? (
+              <div className="space-y-3">
+                {recentActivity.map((item) => (
+                  <div key={`${item.title}-${item.detail}`} className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                    <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="mt-1 text-xs text-slate-500">{item.detail}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="No recent activity yet. As you add jobs, hires, payroll runs, and reviews, updates will appear here." />
+            )}
+          </SectionBlock>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-3">
+          <SectionBlock title="Recruitment workflow">
+            <div id="recruitment" className="space-y-3 text-sm text-slate-600">
+              {["Jobs", "Candidates", "Pipeline", "Interviews", "Offers", "Convert to Employee"].map((step, index) => (
+                <div key={step} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">{index + 1}</span>
+                  <span>{step}</span>
                 </div>
-              }
-              searchValue={cycleSearch}
-              onSearchChange={(e) => {
-                setCyclePage(1);
-                setCycleSearch(e.target.value);
-              }}
-              searchPlaceholder="Search cycles..."
-              items={pagedCycles}
-              page={cyclePage}
-              pageSize={pageSize}
-              onPrev={() => setCyclePage((p) => Math.max(1, p - 1))}
-              onNext={() => setCyclePage((p) => p + 1)}
-              renderItem={(item) => <p key={item._id} className="text-xs text-slate-600">{item.name} ({item.status})</p>}
-            />
+              ))}
+            </div>
           </SectionBlock>
-          <SectionBlock title="OKR Coverage">
-            <ActionListSection
-              formSlot={
-                <div className="space-y-2">
-                  <ValidatedInput placeholder="Employee ID" value={okrForm.employeeId} error={okrErrors.employeeId} onChange={(e) => setOkrForm({ ...okrForm, employeeId: e.target.value })} />
-                  <ValidatedInput placeholder="OKR Title" value={okrForm.title} error={okrErrors.title} onChange={(e) => setOkrForm({ ...okrForm, title: e.target.value })} />
-                  <ValidatedInput placeholder="Quarter (e.g. 2026-Q2)" value={okrForm.quarter} error={okrErrors.quarter} onChange={(e) => setOkrForm({ ...okrForm, quarter: e.target.value })} />
-                  <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={createOKR}>Create OKR</button>
-                  <ValidatedInput placeholder="Rating Cycle ID" value={ratingForm.cycleId} onChange={(e) => setRatingForm({ ...ratingForm, cycleId: e.target.value })} />
-                  <ValidatedInput placeholder="Rating Employee ID" value={ratingForm.employeeId} onChange={(e) => setRatingForm({ ...ratingForm, employeeId: e.target.value })} />
-                  <ValidatedInput placeholder="Score (1-5)" value={ratingForm.score} onChange={(e) => setRatingForm({ ...ratingForm, score: Number(e.target.value) })} />
-                  <button disabled={!canManageAdmin} className="w-full rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={submitRating}>Submit Rating</button>
+
+          <SectionBlock title="Employee lifecycle">
+            <div className="space-y-3 text-sm text-slate-600">
+              {["Employee Profile", "Attendance", "Leaves", "Payroll", "Performance"].map((step, index) => (
+                <div key={step} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white">{index + 1}</span>
+                  <span>{step}</span>
                 </div>
-              }
-              searchValue={okrSearch}
-              onSearchChange={(e) => {
-                setOkrPage(1);
-                setOkrSearch(e.target.value);
-              }}
-              searchPlaceholder="Search OKRs..."
-              items={pagedOkrs}
-              page={okrPage}
-              pageSize={pageSize}
-              onPrev={() => setOkrPage((p) => Math.max(1, p - 1))}
-              onNext={() => setOkrPage((p) => p + 1)}
-              renderItem={(item) => <p key={item._id} className="text-xs text-slate-600">{item.title} ({item.quarter})</p>}
-            />
-            <p className="mt-2 text-xs text-slate-600">Ratings submitted: {ratings.length}</p>
+              ))}
+            </div>
           </SectionBlock>
+
+          <SectionBlock title="Business admin">
+            <div className="space-y-3 text-sm text-slate-600">
+              {["Company", "Users & Roles", "Subscription", "Audit Logs"].map((step, index) => (
+                <div key={step} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white">{index + 1}</span>
+                  <span>{step}</span>
+                </div>
+              ))}
+            </div>
+          </SectionBlock>
+        </div>
+
+        <div id="analytics">
+          <SectionBlock title="Analytics overview">
+            <DashboardAnalytics />
+          </SectionBlock>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div id="payroll">
+            <SectionBlock title="Payroll status">
+              {data.payroll.length ? (
+                <div className="space-y-3">
+                  {data.payroll.slice(0, 5).map((item) => (
+                    <div key={item._id || `${item.employeeId}-${item.month}`} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                      <p className="text-sm font-medium text-slate-900">{item.employeeId?.userId?.name || item.employeeId || "Payroll record"}</p>
+                      <p className="mt-1 text-xs text-slate-500">{item.month || "Current month"} · {item.status || "Processed"}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState message="No payroll runs yet. Generate payroll for this month to keep salary processing on track." />
+              )}
+            </SectionBlock>
+          </div>
+
+          <div id="performance">
+            <SectionBlock title="Performance snapshot">
+              {data.cycles.length || data.okrs.length ? (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                    {data.cycles.length} appraisal cycles, {data.okrs.length} OKRs, and {data.ratings.length} ratings available.
+                  </div>
+                  {data.cycles.slice(0, 3).map((cycle) => (
+                    <div key={cycle._id} className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                      <p className="text-sm font-medium text-slate-900">{cycle.name}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {cycle.status || "Planned"} · {formatDate(cycle.startDate)} to {formatDate(cycle.endDate)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState message="No appraisal cycles or OKRs yet. Create a cycle to start performance planning and reviews." />
+              )}
+            </SectionBlock>
+          </div>
         </div>
       </div>
     </DashboardShell>

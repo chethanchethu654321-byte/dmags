@@ -16,8 +16,20 @@ export function getUser() {
   }
 }
 
+export function getCompany() {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem("company");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function clearSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+  localStorage.removeItem("company");
 }

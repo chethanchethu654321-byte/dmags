@@ -1,14 +1,334 @@
 "use client";
 
-import Navbar from "./Navbar";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import AuthGuard from "./AuthGuard";
+import { clearSession, getCompany, getUser, roleRoutes } from "@/lib/auth";
+import { getNavigationForRole } from "./dashboardConfig";
+import { apiRequest } from "@/lib/api";
 
-export default function DashboardShell({ title = "DMAG TalentOS", children }) {
+function getProbePathForHref(href) {
+  const [basePath, hash = ""] = String(href).split("#");
+  const anchor = hash || "";
+
+  if (basePath === "/dashboard/billing") return "/billing/state";
+  if (basePath === "/dashboard/settings") {
+    if (anchor === "audit") return "/audit/logs?limit=1";
+    if (anchor === "users-roles") return "/company/users";
+    return "/company/profile";
+  }
+
+  if (basePath === "/dashboard/admin") {
+    if (anchor === "payroll") return "/payroll";
+    if (anchor === "performance") return "/performance/cycles";
+    if (anchor === "analytics") return "/analytics/dashboard";
+    return null;
+  }
+
+  if (basePath === "/dashboard/hr") {
+    if (anchor === "attendance") return "/attendance";
+    if (anchor === "leaves") return "/leaves";
+    if (anchor === "holidays") return "/holidays";
+    if (anchor === "shifts") return "/shifts";
+    if (anchor === "reimbursements") return "/reimbursements";
+    if (anchor === "payroll") return "/payroll";
+    if (anchor === "performance") return "/performance/cycles";
+    if (anchor === "analytics") return "/analytics/dashboard";
+    return null;
+  }
+
+  if (basePath === "/dashboard/recruiter") {
+    if (anchor === "jobs") return "/jobs";
+    if (anchor === "candidates" || anchor === "pipeline") return "/pipeline";
+    if (anchor === "interviews") return "/interviews";
+    if (anchor === "offers") return "/offers";
+    return null;
+  }
+
+  if (basePath === "/dashboard/employee") {
+    if (anchor === "profile") return "/employees";
+    if (anchor === "attendance") return "/attendance";
+    if (anchor === "leaves") return "/leaves";
+    if (anchor === "reimbursements") return "/reimbursements";
+    if (anchor === "payslips") return "/payroll";
+    if (anchor === "performance") return "/performance/okrs";
+    if (anchor === "holidays") return "/holidays";
+    return null;
+  }
+
+  return null;
+}
+
+function isItemActive(pathname, href, activeHash) {
+  const baseHref = String(href).split("#")[0];
+  if (pathname !== baseHref) return false;
+
+  const [, hash = ""] = String(href).split("#");
+  if (hash) {
+    return activeHash === `#${hash}`;
+  }
+  return !activeHash;
+}
+
+function SidebarLink({ href, label, pathname, activeHash, onNavigate }) {
+  const active = isItemActive(pathname, href, activeHash);
   return (
-    <AuthGuard>
-      <div className="min-h-screen bg-slate-50">
-        <Navbar title={title} />
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center rounded-xl px-3 py-2 text-sm transition ${
+        active ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-white hover:text-slate-900"
+      }`}
+    >
+      {label}
+    </Link>
+  );
+}
+
+export default function DashboardShell({
+  title = "DMAG TalentOS",
+  description = "",
+  primaryAction,
+  breadcrumbs = [],
+  allowedRoles,
+  children
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const user = getUser();
+  const company = getCompany();
+  const navigation = useMemo(() => getNavigationForRole(user?.role), [user?.role]);
+  const [activeHash, setActiveHash] = useState("");
+  const [visibilityByHref, setVisibilityByHref] = useState({});
+
+  const logout = () => {
+    clearSession();
+    router.replace("/login");
+  };
+
+  const roleBadge = user?.role || "User";
+  const companyName = company?.name || "DMAG TalentOS";
+  const homeHref = user ? roleRoutes[user.role] || "/dashboard" : "/login";
+
+  useEffect(() => {
+    const sync = () => setActiveHash(window.location.hash || "");
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const leafItems = [];
+
+    for (const entry of navigation) {
+      if (entry.items) {
+        for (const item of entry.items) leafItems.push(item);
+      } else {
+        leafItems.push(entry);
+      }
+    }
+
+    const probeToHrefs = new Map();
+    for (const item of leafItems) {
+      const probePath = getProbePathForHref(item.href);
+      if (!probePath) continue;
+      if (!probeToHrefs.has(probePath)) probeToHrefs.set(probePath, new Set());
+      probeToHrefs.get(probePath).add(item.href);
+    }
+
+    const probePaths = [...probeToHrefs.keys()];
+    if (!probePaths.length) return;
+
+    const run = async () => {
+      // Reset previously discovered permission visibility for a clean role switch.
+      setVisibilityByHref({});
+      const updates = {};
+      await Promise.all(
+        probePaths.map(async (probePath) => {
+          try {
+            await apiRequest(probePath);
+          } catch (e) {
+            const msg = String(e?.message || "").toLowerCase();
+            if (msg.includes("permission") || msg.includes("forbidden")) {
+              const hrefs = probeToHrefs.get(probePath);
+              if (!hrefs) return;
+              for (const href of hrefs) updates[href] = false;
+            }
+          }
+        })
+      );
+      if (cancelled) return;
+      setVisibilityByHref((prev) => ({ ...prev, ...updates }));
+    };
+
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [navigation, user?.role]);
+
+  const isHidden = (href) => visibilityByHref[href] === false;
+
+  return (
+    <AuthGuard allowedRoles={allowedRoles}>
+      <div className="min-h-screen bg-slate-50 text-slate-900">
+        <div className="flex min-h-screen">
+          <aside
+            className={`fixed inset-y-0 left-0 z-50 w-72 border-r border-slate-200 bg-slate-100/95 p-4 backdrop-blur transition-transform lg:translate-x-0 ${
+              mobileOpen ? "translate-x-0" : "-translate-x-full"
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div>
+                <Link href={homeHref} className="text-lg font-semibold tracking-tight text-slate-900">
+                  DMAG TalentOS
+                </Link>
+                <p className="mt-1 text-xs text-slate-500">{companyName}</p>
+              </div>
+              <button
+                type="button"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 lg:hidden"
+                onClick={() => setMobileOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            <nav className="mt-6 space-y-5 overflow-y-auto pb-10" aria-label="Sidebar">
+              {navigation.map((entry) => (
+                <div key={entry.label}>
+                  {entry.items ? (
+                    (() => {
+                      const visibleItems = entry.items.filter((item) => !isHidden(item.href));
+                      if (!visibleItems.length) return null;
+                      return (
+                        <div className="space-y-2">
+                          <p className="px-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{entry.label}</p>
+                          <div className="space-y-1">
+                            {visibleItems.map((item) => (
+                              <SidebarLink
+                                key={item.href}
+                                href={item.href}
+                                label={item.label}
+                                pathname={pathname}
+                                activeHash={activeHash}
+                                onNavigate={() => setMobileOpen(false)}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    isHidden(entry.href) ? null : (
+                      <SidebarLink
+                        href={entry.href}
+                        label={entry.label}
+                        pathname={pathname}
+                        activeHash={activeHash}
+                        onNavigate={() => setMobileOpen(false)}
+                      />
+                    )
+                  )}
+                </div>
+              ))}
+            </nav>
+          </aside>
+
+          {mobileOpen ? (
+            <button
+              type="button"
+              aria-label="Close navigation overlay"
+              className="fixed inset-0 z-40 bg-slate-900/30 lg:hidden"
+              onClick={() => setMobileOpen(false)}
+            />
+          ) : null}
+
+          <div className="flex min-w-0 flex-1 flex-col lg:ml-72">
+            <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+              <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 lg:hidden"
+                    onClick={() => setMobileOpen(true)}
+                  >
+                    Menu
+                  </button>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{companyName}</p>
+                    <p className="text-xs text-slate-500">Post-login workspace</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="hidden rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 md:block">
+                    Search your workspace
+                  </div>
+                  <div className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                    {roleBadge}
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-medium text-slate-900">{user?.name || user?.email || "Signed in"}</p>
+                    <p className="text-xs text-slate-500">{user?.email || "Workspace member"}</p>
+                  </div>
+                  <button type="button" onClick={logout} className="btn-secondary !w-auto px-4">
+                    Logout
+                  </button>
+                </div>
+              </div>
+            </header>
+
+            <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+              <div className="mx-auto max-w-7xl space-y-6">
+                <div className="space-y-3">
+                  {breadcrumbs.length ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      {breadcrumbs.map((crumb, index) => (
+                        <span key={`${crumb.label}-${index}`} className="flex items-center gap-2">
+                          {index ? <span>/</span> : null}
+                          {crumb.href ? (
+                            <Link href={crumb.href} className="hover:text-slate-700">
+                              {crumb.label}
+                            </Link>
+                          ) : (
+                            <span className="text-slate-700">{crumb.label}</span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white px-6 py-6 shadow-sm md:flex-row md:items-start md:justify-between">
+                    <div className="space-y-2">
+                      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+                      {description ? <p className="max-w-3xl text-sm leading-6 text-slate-600">{description}</p> : null}
+                    </div>
+                    {primaryAction ? (
+                      <div className="shrink-0">
+                        {primaryAction.href ? (
+                          <Link href={primaryAction.href} className="btn-primary !w-auto px-5">
+                            {primaryAction.label}
+                          </Link>
+                        ) : (
+                          <button type="button" className="btn-primary !w-auto px-5" onClick={primaryAction.onClick}>
+                            {primaryAction.label}
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {children}
+              </div>
+            </main>
+          </div>
+        </div>
       </div>
     </AuthGuard>
   );

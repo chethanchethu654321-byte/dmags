@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { clearSession } from "@/lib/auth";
+import { clearSession, getUser, roleRoutes } from "@/lib/auth";
 
 /**
  * Decode JWT payload (client-side only). Does not verify signature — matches
@@ -28,7 +28,7 @@ function isAccessTokenExpired(token) {
   return Date.now() >= payload.exp * 1000;
 }
 
-export default function AuthGuard({ children }) {
+export default function AuthGuard({ children, allowedRoles }) {
   const router = useRouter();
   const [allowed, setAllowed] = useState(false);
 
@@ -44,8 +44,13 @@ export default function AuthGuard({ children }) {
       router.replace("/login");
       return;
     }
+    const user = getUser();
+    if (Array.isArray(allowedRoles) && allowedRoles.length && (!user || !allowedRoles.includes(user.role))) {
+      router.replace(user ? roleRoutes[user.role] || "/dashboard" : "/login");
+      return;
+    }
     setAllowed(true);
-  }, [router]);
+  }, [allowedRoles, router]);
 
   if (!allowed) {
     return (

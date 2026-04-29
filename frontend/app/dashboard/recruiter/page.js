@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import SectionBlock from "@/components/SectionBlock";
 import KanbanBoard from "@/components/KanbanBoard";
@@ -8,6 +9,7 @@ import { apiRequest } from "@/lib/api";
 import { asApiList } from "@/lib/apiList";
 import FeedbackBanner from "@/components/FeedbackBanner";
 import { getUser } from "@/lib/auth";
+import InfoCard from "@/components/InfoCard";
 import ValidatedInput from "@/components/ValidatedInput";
 import ActionListSection from "@/components/ActionListSection";
 
@@ -21,6 +23,8 @@ export default function RecruiterDashboard() {
   const [offers, setOffers] = useState([]);
   const [bulkResult, setBulkResult] = useState(null);
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [interviewSearch, setInterviewSearch] = useState("");
   const [offerSearch, setOfferSearch] = useState("");
   const [interviewPage, setInterviewPage] = useState(1);
@@ -97,9 +101,40 @@ export default function RecruiterDashboard() {
   };
 
   useEffect(() => {
-    loadBoard();
-    loadInterviewsAndOffers();
-    loadJobs();
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError("");
+
+      let hadFailure = false;
+      const safe = async (path, fallback) => {
+        try {
+          return await apiRequest(path);
+        } catch (e) {
+          hadFailure = true;
+          return fallback;
+        }
+      };
+
+      const [pipelineRes, interviewsRes, offersRes, jobsRes] = await Promise.all([
+        safe("/pipeline", []),
+        safe("/interviews", []),
+        safe("/offers", []),
+        safe("/jobs", { data: [] })
+      ]);
+
+      if (cancelled) return;
+      setBoard(pipelineRes);
+      setInterviews(asApiList(interviewsRes));
+      setOffers(asApiList(offersRes));
+      setJobs(jobsRes?.data || []);
+      setLoading(false);
+      if (hadFailure) setLoadError("Some recruiter dashboard data could not be loaded.");
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loadInterviewsAndOffers = async () => {
@@ -208,18 +243,92 @@ export default function RecruiterDashboard() {
   );
   const pagedInterviews = filteredInterviews.slice((interviewPage - 1) * pageSize, interviewPage * pageSize);
   const pagedOffers = filteredOffers.slice((offerPage - 1) * pageSize, offerPage * pageSize);
+  const pipelineSnapshot = board.map((column) => ({
+    stage: column.stage,
+    count: typeof column.totalCount === "number" ? column.totalCount : column.items?.length || 0
+  }));
+  const interviewsToday = interviews.filter((item) => item.scheduledAt && new Date(item.scheduledAt).toDateString() === new Date().toDateString());
+  const pendingFeedback = interviews.filter((item) => ["Scheduled", "Pending"].includes(item.status));
+  const offersPending = offers.filter((item) => ["Draft", "Sent", "Pending"].includes(item.status));
+  const candidatesThisWeek = board.reduce((sum, column) => sum + (column.items?.length || 0), 0);
+  const stuckCandidates = board.flatMap((column) => (column.items || []).filter((item) => ["Interview", "Offer"].includes(column.stage)).map((item) => ({ ...item, stage: column.stage })));
 
   return (
-    <DashboardShell title="Recruiter Dashboard">
+    <DashboardShell
+      title="Recruiter dashboard"
+      description="Run hiring from job creation through pipeline movement, interviews, offers, and recruiter follow-ups."
+      primaryAction={{ label: "Create Job", href: "#jobs" }}
+      breadcrumbs={[{ label: "Dashboard" }, { label: "Recruiter" }]}
+      allowedRoles={["Admin", "HR", "Recruiter"]}
+    >
       <div className="space-y-4">
+        {loading ? <p className="text-sm text-slate-600">Loading recruiter dashboard…</p> : null}
+        {loadError ? <FeedbackBanner message={loadError} type="error" /> : null}
         <FeedbackBanner message={feedback.message} type={feedback.type} />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <InfoCard title="Open jobs" value={jobs.length} subtitle="Roles being hired for" />
+          <InfoCard title="Candidates this week" value={candidatesThisWeek} subtitle="Across pipeline stages" />
+          <InfoCard title="Interviews scheduled" value={interviews.length} subtitle={`${interviewsToday.length} today`} />
+          <InfoCard title="Offers pending" value={offersPending.length} subtitle="Awaiting send or decision" />
+          <InfoCard title="Candidates by stage" value={pipelineSnapshot.length} subtitle="Visible pipeline columns" />
+        </div>
+
+        <SectionBlock title="Quick actions">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ["Create Job", "#jobs"],
+              ["Add Candidate", "#candidates"],
+              ["Open Pipeline", "#pipeline"],
+              ["Schedule Interview", "#interviews"]
+            ].map(([label, href]) => (
+              <Link key={label} href={href} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm font-medium text-slate-800 transition hover:bg-white">
+                {label}
+              </Link>
+            ))}
+          </div>
+        </SectionBlock>
+
+        <div className="grid gap-6 xl:grid-cols-[1.1fr,0.9fr]">
+          <SectionBlock title="Pipeline snapshot">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              {loading ? (
+                <p className="text-sm text-slate-500 sm:col-span-2 xl:col-span-5">Loading pipeline…</p>
+              ) : pipelineSnapshot.length ? (
+                pipelineSnapshot.map((item) => (
+                  <div key={item.stage} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{item.stage}</p>
+                    <p className="mt-2 text-2xl font-semibold text-slate-900">{item.count}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">No candidates in the pipeline yet.</p>
+              )}
+            </div>
+          </SectionBlock>
+
+          <SectionBlock title="Follow-ups">
+            <div className="space-y-3">
+              {[
+                { label: "Interviews today", value: interviewsToday.length, href: "#interviews" },
+                { label: "Pending feedback", value: pendingFeedback.length, href: "#interviews" },
+                { label: "Candidates stuck in stage", value: stuckCandidates.length, href: "#pipeline" }
+              ].map((item) => (
+                <Link key={item.label} href={item.href} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                  <span>{item.label}</span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-900">{item.value}</span>
+                </Link>
+              ))}
+            </div>
+          </SectionBlock>
+        </div>
+
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
           <strong>Your User ID</strong> (for the “Interviewer User ID” field when scheduling):{" "}
           <span className="font-mono font-medium text-slate-900">{getUser()?.id || "—"}</span>
           <span className="text-slate-500"> — Other teammates can copy theirs after they log in.</span>
         </p>
 
-        <SectionBlock title="Open jobs (create roles you are hiring for)">
+        <SectionBlock title="Open jobs (create roles you are hiring for)" rightSlot={<span id="jobs" className="text-xs text-slate-500">Jobs</span>}>
           <p className="mb-2 text-xs text-slate-600">
             Every candidate and interview must belong to a job. Create a job first, then copy its <strong>Job ID</strong> into bulk upload or interview forms.
           </p>
@@ -250,9 +359,12 @@ export default function RecruiterDashboard() {
         <SectionBlock
           title="ATS Kanban Pipeline"
           rightSlot={
-            <button disabled={!canManageAts} onClick={loadBoard} className="rounded bg-slate-800 px-3 py-1 text-xs text-white disabled:opacity-40">
-              Refresh
-            </button>
+            <div className="flex items-center gap-2">
+              <span id="pipeline" className="text-xs text-slate-500">Jobs to offers</span>
+              <button disabled={!canManageAts} onClick={loadBoard} className="rounded bg-slate-800 px-3 py-1 text-xs text-white disabled:opacity-40">
+                Refresh
+              </button>
+            </div>
           }
         >
           <KanbanBoard board={board} onMove={onMove} />
@@ -283,7 +395,7 @@ export default function RecruiterDashboard() {
         </SectionBlock>
 
         <div className="grid gap-4 xl:grid-cols-2">
-          <SectionBlock title="Interview Scheduling System">
+          <SectionBlock title="Interview Scheduling System" rightSlot={<span id="interviews" className="text-xs text-slate-500">Today and upcoming</span>}>
             <ActionListSection
               formSlot={
                 <div className="grid gap-2 md:grid-cols-2">
@@ -315,10 +427,11 @@ export default function RecruiterDashboard() {
                   </div>
                 </div>
               )}
+              emptyMessage="No interviews scheduled yet."
             />
           </SectionBlock>
 
-          <SectionBlock title="Offer Letter Generation">
+          <SectionBlock title="Offer Letter Generation" rightSlot={<span id="offers" className="text-xs text-slate-500">Offer status</span>}>
             <ActionListSection
               formSlot={
                 <div className="grid gap-2 md:grid-cols-2">
@@ -351,11 +464,12 @@ export default function RecruiterDashboard() {
                   </div>
                 </div>
               )}
+              emptyMessage="No offers found."
             />
           </SectionBlock>
         </div>
 
-        <SectionBlock title="Bulk Candidate Upload">
+        <SectionBlock title="Bulk Candidate Upload" rightSlot={<span id="candidates" className="text-xs text-slate-500">Candidate intake</span>}>
           <textarea className="h-40 w-full rounded border p-2 text-xs" value={bulkRaw} onChange={(e) => setBulkRaw(e.target.value)} />
           <div className="mt-2 flex items-center gap-2">
             <button disabled={!canManageAts} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={runBulkUpload}>Upload</button>
@@ -366,6 +480,17 @@ export default function RecruiterDashboard() {
             ) : null}
           </div>
         </SectionBlock>
+
+        <SectionBlock title="Recruitment analytics" rightSlot={<span id="analytics" className="text-xs text-slate-500">Summary</span>}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <InfoCard title="Jobs" value={jobs.length} subtitle="Open requisitions" />
+            <InfoCard title="Pipeline total" value={candidatesThisWeek} subtitle="Tracked candidates" />
+            <InfoCard title="Interviews" value={interviews.length} subtitle="Scheduled stages" />
+            <InfoCard title="Offers" value={offers.length} subtitle="Draft to accepted" />
+          </div>
+        </SectionBlock>
+
+        <div id="follow-ups" />
       </div>
     </DashboardShell>
   );
