@@ -108,9 +108,41 @@ const scoreCandidateAdvanced = async ({ candidate = {}, jd = "" }) => {
 };
 
 const generateInterviewQuestions = async (body) => {
+  const mode = body?.mode === "screening" ? "screening" : "interview";
+
+  if (mode === "screening") {
+    const client = getClient();
+    if (!client) {
+      return aiEngine.generateScreeningQuestions(body);
+    }
+    try {
+      const data = await chatJson(
+        "Return ONLY valid JSON: { items: [ { question: string, expectedAnswerPoints: string[] } ] }. 5-8 short phone-screen questions for recruiters; expectedAnswerPoints = 2-4 bullets each.",
+        `Generate screening questions for this hiring context:\n${JSON.stringify(body || {}, null, 2).slice(0, 8000)}`
+      );
+      if (!data || !Array.isArray(data.items) || !data.items.length) {
+        return aiEngine.generateScreeningQuestions(body);
+      }
+      const items = data.items
+        .map((row) => ({
+          question: String(row.question || "").trim(),
+          expectedAnswerPoints: Array.isArray(row.expectedAnswerPoints)
+            ? row.expectedAnswerPoints.map((p) => String(p).trim()).filter(Boolean).slice(0, 6)
+            : []
+        }))
+        .filter((row) => row.question)
+        .slice(0, 10);
+      const questions = items.map((i) => i.question);
+      return { screeningItems: items, questions };
+    } catch (err) {
+      console.error("OpenAI screening questions failed, using local fallback:", err.message);
+      return aiEngine.generateScreeningQuestions(body);
+    }
+  }
+
   const client = getClient();
   if (!client) {
-    return aiEngine.generateInterviewQuestions(body);
+    return { questions: aiEngine.generateInterviewQuestions(body) };
   }
   try {
     const data = await chatJson(
@@ -118,12 +150,12 @@ const generateInterviewQuestions = async (body) => {
       `Generate interview questions for this context:\n${JSON.stringify(body || {}, null, 2).slice(0, 8000)}`
     );
     if (!data || !Array.isArray(data.questions) || !data.questions.length) {
-      return aiEngine.generateInterviewQuestions(body);
+      return { questions: aiEngine.generateInterviewQuestions(body) };
     }
-    return data.questions.map((q) => String(q).trim()).filter(Boolean).slice(0, 12);
+    return { questions: data.questions.map((q) => String(q).trim()).filter(Boolean).slice(0, 12) };
   } catch (err) {
     console.error("OpenAI interview questions failed, using local fallback:", err.message);
-    return aiEngine.generateInterviewQuestions(body);
+    return { questions: aiEngine.generateInterviewQuestions(body) };
   }
 };
 

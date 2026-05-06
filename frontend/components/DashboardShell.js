@@ -4,9 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import AuthGuard from "./AuthGuard";
+import GlobalSearch from "./GlobalSearch";
 import { clearSession, getCompany, getUser, roleRoutes } from "@/lib/auth";
 import { getNavigationForRole } from "./dashboardConfig";
 import { apiRequest } from "@/lib/api";
+
+const PRODUCT_NAME = "DMAG's TalentOS";
 
 function getProbePathForHref(href) {
   const [basePath, hash = ""] = String(href).split("#");
@@ -35,6 +38,7 @@ function getProbePathForHref(href) {
     if (anchor === "payroll") return "/payroll";
     if (anchor === "performance") return "/performance/cycles";
     if (anchor === "analytics") return "/analytics/dashboard";
+    if (anchor === "employee-onboarding" || anchor === "employee-directory") return "/employees?limit=1";
     return null;
   }
 
@@ -88,7 +92,7 @@ function SidebarLink({ href, label, pathname, activeHash, onNavigate }) {
 }
 
 export default function DashboardShell({
-  title = "DMAG TalentOS",
+  title = PRODUCT_NAME,
   description = "",
   primaryAction,
   breadcrumbs = [],
@@ -110,8 +114,14 @@ export default function DashboardShell({
   };
 
   const roleBadge = user?.role || "User";
-  const companyName = company?.name || "DMAG TalentOS";
+  const companyName = company?.name || PRODUCT_NAME;
   const homeHref = user ? roleRoutes[user.role] || "/dashboard" : "/login";
+  const headerSubline = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric"
+  });
 
   useEffect(() => {
     const sync = () => setActiveHash(window.location.hash || "");
@@ -144,7 +154,6 @@ export default function DashboardShell({
     if (!probePaths.length) return;
 
     const run = async () => {
-      // Reset previously discovered permission visibility for a clean role switch.
       setVisibilityByHref({});
       const updates = {};
       await Promise.all(
@@ -185,7 +194,7 @@ export default function DashboardShell({
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
                 <Link href={homeHref} className="text-lg font-semibold tracking-tight text-slate-900">
-                  DMAG TalentOS
+                  {PRODUCT_NAME}
                 </Link>
                 <p className="mt-1 text-xs text-slate-500">{companyName}</p>
               </div>
@@ -223,16 +232,14 @@ export default function DashboardShell({
                         </div>
                       );
                     })()
-                  ) : (
-                    isHidden(entry.href) ? null : (
-                      <SidebarLink
-                        href={entry.href}
-                        label={entry.label}
-                        pathname={pathname}
-                        activeHash={activeHash}
-                        onNavigate={() => setMobileOpen(false)}
-                      />
-                    )
+                  ) : isHidden(entry.href) ? null : (
+                    <SidebarLink
+                      href={entry.href}
+                      label={entry.label}
+                      pathname={pathname}
+                      activeHash={activeHash}
+                      onNavigate={() => setMobileOpen(false)}
+                    />
                   )}
                 </div>
               ))}
@@ -251,7 +258,7 @@ export default function DashboardShell({
           <div className="flex min-w-0 flex-1 flex-col lg:ml-72">
             <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
               <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
                   <button
                     type="button"
                     className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 lg:hidden"
@@ -259,20 +266,20 @@ export default function DashboardShell({
                   >
                     Menu
                   </button>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{companyName}</p>
-                    <p className="text-xs text-slate-500">Post-login workspace</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{companyName}</p>
+                    <p className="text-xs text-slate-500">{headerSubline}</p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="hidden rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 md:block">
-                    Search your workspace
+                <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto sm:flex-nowrap">
+                  <div className="w-full sm:w-auto sm:min-w-[200px]">
+                    <GlobalSearch role={user?.role} />
                   </div>
                   <div className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
                     {roleBadge}
                   </div>
-                  <div className="text-right">
+                  <div className="hidden text-right sm:block">
                     <p className="text-sm font-medium text-slate-900">{user?.name || user?.email || "Signed in"}</p>
                     <p className="text-xs text-slate-500">{user?.email || "Workspace member"}</p>
                   </div>

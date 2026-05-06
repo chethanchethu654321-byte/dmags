@@ -93,7 +93,7 @@ export default function LoginPage() {
             </button>
           </form>
           <p className="mt-6 text-center text-sm text-slate-600">
-            New to TalentOS?{" "}
+            New to DMAG's TalentOS?{" "}
             <Link href="/signup" className="font-semibold text-indigo-600 hover:text-indigo-500">
               Create a workspace
             </Link>

@@ -106,7 +106,7 @@ export default function BillingPage() {
   return (
     <DashboardShell
       title="Billing & subscription"
-      description="Manage your TalentOS plan, payment status, invoices, and upgrade flow without mixing billing with employee payroll."
+      description="Manage your DMAG's TalentOS plan, payment status, invoices, and upgrade flow without mixing billing with employee payroll."
       primaryAction={{ label: "Upgrade plan", href: "#plans" }}
       breadcrumbs={[{ label: "Dashboard", href: "/dashboard/admin" }, { label: "Billing" }]}
       allowedRoles={["Admin"]}

@@ -3,7 +3,8 @@ const {
   parseResumeController,
   advancedScoreCandidate,
   interviewQuestionGenerator,
-  jdGenerator
+  jdGenerator,
+  scoreResumeAgainstJob
 } = require("../controllers/aiController");
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
@@ -17,5 +18,6 @@ router.post("/resume-parse", requireRoles("Admin", "HR", "Recruiter"), asyncHand
 router.post("/candidate-score/:id", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(advancedScoreCandidate));
 router.post("/interview-questions", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(interviewQuestionGenerator));
 router.post("/jd-generate", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(jdGenerator));
+router.post("/resume-match-job", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(scoreResumeAgainstJob));
 
 module.exports = router;

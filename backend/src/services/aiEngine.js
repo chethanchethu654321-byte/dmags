@@ -62,6 +62,47 @@ const generateInterviewQuestions = ({ role = "", skills = [] }) => {
   ];
 };
 
+const generateScreeningQuestions = ({ jobTitle = "", department = "", description = "", skills = [] }) => {
+  const title = jobTitle || "this role";
+  const skillList = (skills || []).slice(0, 6);
+  const items = [
+    {
+      question: `In one minute, how would you describe your fit for ${title}?`,
+      expectedAnswerPoints: ["Clear relevance to role", "Concrete examples", "Aligned motivation"]
+    },
+    {
+      question: "What is your current notice period / earliest start date?",
+      expectedAnswerPoints: ["Specific timeline", "Any constraints stated honestly"]
+    },
+    {
+      question: skillList.length
+        ? `Which of these areas is strongest for you: ${skillList.join(", ")}? Give a brief example.`
+        : "What is the strongest technical or functional skill you bring, with a brief example?",
+      expectedAnswerPoints: ["Picks a strength", "Example matches the need"]
+    },
+    {
+      question: "What compensation range are you expecting for this role?",
+      expectedAnswerPoints: ["Numeric range or clear ballpark", "Currency / structure awareness"]
+    },
+    {
+      question: department
+        ? `How comfortable are you working with ${department} stakeholders day to day?`
+        : "How do you typically collaborate with cross-functional stakeholders?",
+      expectedAnswerPoints: ["Specific collaboration habits", "Handles ambiguity"]
+    }
+  ];
+  if (description && String(description).length > 40) {
+    items.push({
+      question: "What part of the role description stood out to you as most relevant to your background?",
+      expectedAnswerPoints: ["References JD themes", "Ties to past work"]
+    });
+  }
+  return {
+    screeningItems: items,
+    questions: items.map((i) => i.question)
+  };
+};
+
 const generateJD = ({ title = "", department = "", responsibilities = [], mustHaveSkills = [] }) => {
   const resp = responsibilities.length
     ? responsibilities
@@ -84,5 +125,6 @@ module.exports = {
   parseResume,
   scoreCandidateAdvanced,
   generateInterviewQuestions,
+  generateScreeningQuestions,
   generateJD
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import SectionBlock from "@/components/SectionBlock";
@@ -11,6 +11,28 @@ import DashboardAnalytics from "@/components/DashboardAnalytics";
 import InfoCard from "@/components/InfoCard";
 import ValidatedInput from "@/components/ValidatedInput";
 import ActionListSection from "@/components/ActionListSection";
+
+const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
+
+function buildStaffingMeta(workforceCategory, employmentType, staffingForm) {
+  const needs =
+    workforceCategory === "client" || employmentType === "C2H";
+  if (!needs) return undefined;
+  const m = {
+    clientCompany: String(staffingForm.clientCompany || "").trim(),
+    vendorCompany: String(staffingForm.vendorCompany || "").trim(),
+    deploymentStatus: String(staffingForm.deploymentStatus || "").trim(),
+    contractStart: staffingForm.contractStart ? String(staffingForm.contractStart).trim() : "",
+    contractEnd: staffingForm.contractEnd ? String(staffingForm.contractEnd).trim() : "",
+    billingRate: staffingForm.billingRate,
+    payoutSalary: staffingForm.payoutSalary,
+    marginNote: String(staffingForm.marginNote || "").trim(),
+    workLocation: String(staffingForm.workLocation || "").trim(),
+    reportingContact: String(staffingForm.reportingContact || "").trim()
+  };
+  const has = Object.entries(m).some(([, v]) => v !== undefined && v !== "");
+  return has ? m : undefined;
+}
 
 export default function HRDashboard() {
   const [reimbursements, setReimbursements] = useState([]);
@@ -34,6 +56,49 @@ export default function HRDashboard() {
   const [shiftForm, setShiftForm] = useState({ employeeId: "", shiftDate: "", startTime: "09:00", endTime: "18:00", shiftType: "General" });
   const [policyDraft, setPolicyDraft] = useState(JSON.stringify({}, null, 2));
   const [employees, setEmployees] = useState([]);
+  const [offers, setOffers] = useState([]);
+  const [manualTab, setManualTab] = useState("single");
+  const [workforceCategoryManual, setWorkforceCategoryManual] = useState("internal");
+  const [workforceCategoryConvert, setWorkforceCategoryConvert] = useState("internal");
+  const [staffingForm, setStaffingForm] = useState({
+    clientCompany: "",
+    vendorCompany: "",
+    deploymentStatus: "",
+    contractStart: "",
+    contractEnd: "",
+    billingRate: "",
+    payoutSalary: "",
+    marginNote: "",
+    workLocation: "",
+    reportingContact: ""
+  });
+  const [staffingFormConvert, setStaffingFormConvert] = useState({
+    clientCompany: "",
+    vendorCompany: "",
+    deploymentStatus: "",
+    contractStart: "",
+    contractEnd: "",
+    billingRate: "",
+    payoutSalary: "",
+    marginNote: "",
+    workLocation: "",
+    reportingContact: ""
+  });
+  const [manualForm, setManualForm] = useState({
+    fullName: "",
+    email: "",
+    employeeCode: "",
+    joinDate: "",
+    designation: "",
+    department: "",
+    salary: "",
+    employmentType: "Permanent",
+    password: ""
+  });
+  const [manualUseCustomPassword, setManualUseCustomPassword] = useState(false);
+  const [bulkRaw, setBulkRaw] = useState(
+    `[\n  {\n    "fullName": "Priya Sharma",\n    "email": "priya@company.com",\n    "employeeCode": "EMP-101",\n    "joinDate": "2026-05-01",\n    "designation": "Analyst",\n    "department": "Finance",\n    "salary": 55000,\n    "employmentType": "Permanent"\n  }\n]`
+  );
   const [hireForm, setHireForm] = useState({
     candidateId: "",
     employeeCode: "",
@@ -41,10 +106,12 @@ export default function HRDashboard() {
     designation: "",
     department: "",
     salary: "",
+    employmentType: "Permanent",
     email: "",
     password: ""
   });
-  const [hireNote, setHireNote] = useState("");
+  const [hireUseCustomPassword, setHireUseCustomPassword] = useState(false);
+  const [credentialNote, setCredentialNote] = useState("");
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
   const [reimSearch, setReimSearch] = useState("");
   const [holidaySearch, setHolidaySearch] = useState("");
@@ -77,6 +144,14 @@ export default function HRDashboard() {
     employeeCode: hireForm.employeeCode ? "" : "Required",
     joinDate: hireForm.joinDate ? "" : "Required"
   };
+  const manualErrors = {
+    fullName: manualForm.fullName ? "" : "Required",
+    email: manualForm.email ? "" : "Required",
+    employeeCode: manualForm.employeeCode ? "" : "Required",
+    joinDate: manualForm.joinDate ? "" : "Required"
+  };
+
+  const acceptedOffers = useMemo(() => offers.filter((o) => o.status === "Accepted"), [offers]);
 
   const loadAll = async () => {
     setLoading(true);
@@ -92,21 +167,23 @@ export default function HRDashboard() {
       }
     };
 
-    const [reim, hol, sh, pol, emp, attendanceRows, jobsRows, pipelineRows, interviewRows, payrollRows, leaveRows, perfCycles, perfOkrs] = await Promise.all([
-      safe("/reimbursements", []),
-      safe("/holidays", []),
-      safe("/shifts", []),
-      safe("/policies", null),
-      safe("/employees", { data: [] }),
-      safe("/attendance", { data: [] }),
-      safe("/jobs", { data: [] }),
-      safe("/pipeline", []),
-      safe("/interviews", { data: [] }),
-      safe("/payroll", { data: [] }),
-      safe("/leaves", { data: [] }),
-      safe("/performance/cycles", []),
-      safe("/performance/okrs", [])
-    ]);
+    const [reim, hol, sh, pol, emp, attendanceRows, jobsRows, pipelineRows, interviewRows, payrollRows, leaveRows, perfCycles, perfOkrs, offersRes] =
+      await Promise.all([
+        safe("/reimbursements", []),
+        safe("/holidays", []),
+        safe("/shifts", []),
+        safe("/policies", null),
+        safe("/employees", { data: [] }),
+        safe("/attendance", { data: [] }),
+        safe("/jobs", { data: [] }),
+        safe("/pipeline", []),
+        safe("/interviews", { data: [] }),
+        safe("/payroll", { data: [] }),
+        safe("/leaves", { data: [] }),
+        safe("/performance/cycles", []),
+        safe("/performance/okrs", []),
+        safe("/offers?limit=100", { data: [] })
+      ]);
 
     setReimbursements(asApiList(reim));
     setHolidays(asApiList(hol));
@@ -122,6 +199,7 @@ export default function HRDashboard() {
     setLeaves(leaveRows?.data || []);
     setCycles(asApiList(perfCycles));
     setOkrs(asApiList(perfOkrs));
+    setOffers(asApiList(offersRes));
 
     setLoading(false);
     if (hadFailure) {
@@ -175,13 +253,85 @@ export default function HRDashboard() {
     setFeedback({ message: "Shift assigned.", type: "success" });
   };
 
-  const hireCandidate = async () => {
-    if (!hireForm.candidateId || !hireForm.employeeCode || !hireForm.joinDate) {
-      setFeedback({ message: "Candidate ID, employee code, and join date are required.", type: "error" });
+  const createManualEmployee = async () => {
+    if (!manualForm.fullName || !manualForm.email || !manualForm.employeeCode || !manualForm.joinDate) {
+      setFeedback({ message: "Name, email, employee code, and join date are required.", type: "error" });
       return;
     }
-    setHireNote("");
+    if (manualUseCustomPassword && manualForm.password.trim() && manualForm.password.trim().length < 12) {
+      setFeedback({ message: "Custom passwords must be at least 12 characters with letters and numbers.", type: "error" });
+      return;
+    }
+    setCredentialNote("");
     try {
+      const staffingMeta = buildStaffingMeta(workforceCategoryManual, manualForm.employmentType, staffingForm);
+      const body = {
+        fullName: manualForm.fullName.trim(),
+        email: manualForm.email.trim().toLowerCase(),
+        employeeCode: manualForm.employeeCode.trim(),
+        joinDate: manualForm.joinDate,
+        designation: manualForm.designation.trim(),
+        department: manualForm.department.trim(),
+        salary: Number(manualForm.salary) || 0,
+        employmentType: manualForm.employmentType,
+        ...(staffingMeta ? { staffingMeta } : {}),
+        ...(manualUseCustomPassword && manualForm.password.trim() ? { password: manualForm.password.trim() } : {})
+      };
+      const res = await apiRequest("/employees", { method: "POST", body: JSON.stringify(body) });
+      await loadAll();
+      setFeedback({ message: "Employee record created with Employee-role login.", type: "success" });
+      if (res.initialPassword) {
+        setCredentialNote(
+          `Generated password for the new employee (copy now; it cannot be shown again): ${res.initialPassword}`
+        );
+      }
+      setManualForm({
+        fullName: "",
+        email: "",
+        employeeCode: "",
+        joinDate: "",
+        designation: "",
+        department: "",
+        salary: "",
+        employmentType: workforceCategoryManual === "client" ? "C2H" : "Permanent",
+        password: ""
+      });
+      setManualUseCustomPassword(false);
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not create employee", type: "error" });
+    }
+  };
+
+  const runBulkEmployees = async () => {
+    try {
+      const parsed = JSON.parse(bulkRaw);
+      if (!Array.isArray(parsed)) {
+        setFeedback({ message: "Bulk payload must be a JSON array.", type: "error" });
+        return;
+      }
+      const res = await apiRequest("/employees/bulk", { method: "POST", body: JSON.stringify({ employees: parsed }) });
+      await loadAll();
+      setFeedback({
+        message: `Bulk import finished. Created: ${res.created}, skipped: ${res.skipped}.`,
+        type: res.skipped ? "info" : "success"
+      });
+    } catch (e) {
+      setFeedback({ message: e.message || "Bulk import failed.", type: "error" });
+    }
+  };
+
+  const hireCandidate = async () => {
+    if (!hireForm.candidateId || !hireForm.employeeCode || !hireForm.joinDate) {
+      setFeedback({ message: "Choose a candidate, employee code, and join date.", type: "error" });
+      return;
+    }
+    if (hireUseCustomPassword && hireForm.password.trim() && hireForm.password.trim().length < 12) {
+      setFeedback({ message: "Custom passwords must be at least 12 characters with letters and numbers.", type: "error" });
+      return;
+    }
+    setCredentialNote("");
+    try {
+      const staffingMeta = buildStaffingMeta(workforceCategoryConvert, hireForm.employmentType, staffingFormConvert);
       const body = {
         candidateId: hireForm.candidateId.trim(),
         employeeCode: hireForm.employeeCode.trim(),
@@ -189,14 +339,18 @@ export default function HRDashboard() {
         designation: hireForm.designation.trim(),
         department: hireForm.department.trim(),
         salary: Number(hireForm.salary) || 0,
+        employmentType: hireForm.employmentType,
+        ...(staffingMeta ? { staffingMeta } : {}),
         ...(hireForm.email.trim() ? { email: hireForm.email.trim().toLowerCase() } : {}),
-        ...(hireForm.password.trim() ? { password: hireForm.password } : {})
+        ...(hireUseCustomPassword && hireForm.password.trim() ? { password: hireForm.password.trim() } : {})
       };
       const res = await apiRequest("/employees/convert", { method: "POST", body: JSON.stringify(body) });
       await loadAll();
-      setFeedback({ message: "Candidate hired — employee record and login created.", type: "success" });
+      setFeedback({ message: "Candidate converted to employee — onboarding complete.", type: "success" });
       if (res.initialPassword) {
-        setHireNote(`Generated password for the new hire (copy now; it cannot be shown again): ${res.initialPassword}`);
+        setCredentialNote(
+          `Generated password for the new employee (copy now; it cannot be shown again): ${res.initialPassword}`
+        );
       }
       setHireForm({
         candidateId: "",
@@ -205,11 +359,13 @@ export default function HRDashboard() {
         designation: "",
         department: "",
         salary: "",
+        employmentType: workforceCategoryConvert === "client" ? "C2H" : "Permanent",
         email: "",
         password: ""
       });
+      setHireUseCustomPassword(false);
     } catch (e) {
-      setFeedback({ message: e.message || "Hire failed", type: "error" });
+      setFeedback({ message: e.message || "Conversion failed", type: "error" });
     }
   };
 
@@ -236,12 +392,18 @@ export default function HRDashboard() {
   const payrollPending = payroll.filter((item) => String(item.month || "").startsWith(new Date().toISOString().slice(0, 7))).length === 0;
   const interviewsToday = interviews.filter((item) => item.scheduledAt && new Date(item.scheduledAt).toDateString() === new Date().toDateString());
 
+  const showStaffingManual = workforceCategoryManual === "client" || manualForm.employmentType === "C2H";
+  const showStaffingConvert = workforceCategoryConvert === "client" || hireForm.employmentType === "C2H";
+
   return (
     <DashboardShell
       title="HR dashboard"
       description="Manage daily HR operations, approvals, people records, and the hiring-to-employee handoff."
-      primaryAction={{ label: "Add Employee", href: "#employees" }}
-      breadcrumbs={[{ label: "Dashboard" }, { label: "HR" }]}
+      primaryAction={{ label: "Employee onboarding", href: "#employee-onboarding" }}
+      breadcrumbs={[
+        { label: "Dashboard", href: "/dashboard/hr" },
+        { label: "HR" }
+      ]}
       allowedRoles={["Admin", "HR"]}
     >
       <div className="space-y-6">
@@ -260,7 +422,7 @@ export default function HRDashboard() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {[
               ["Add Candidate", "/dashboard/recruiter#candidates"],
-              ["Add Employee", "#employees"],
+              ["Employee onboarding", "#employee-onboarding"],
               ["Mark Attendance", "#attendance"],
               ["Review Leave Requests", "#leaves"],
               ["Review Reimbursements", "#reimbursements"]
@@ -292,9 +454,9 @@ export default function HRDashboard() {
           <SectionBlock title="Module relationships">
             <div className="space-y-3 text-sm text-slate-600">
               {[
-                "Candidate to employee handoff",
-                "Employee profile to attendance and leave",
-                "Reimbursements to approval and records",
+                "Recruitment offer accepted → convert candidate to employee",
+                "Employee profile → attendance, leave, payroll",
+                "Reimbursements → approval and records",
                 "Payroll readiness from operations data"
               ].map((item, index) => (
                 <div key={item} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
@@ -302,6 +464,258 @@ export default function HRDashboard() {
                   <span>{item}</span>
                 </div>
               ))}
+            </div>
+          </SectionBlock>
+        </div>
+
+        <div id="employee-onboarding">
+          <SectionBlock title="Employee onboarding & workforce type">
+            <p className="mb-4 text-sm text-slate-600">
+              Add people who already work for your organization, import a list, or convert a hired candidate after the offer is accepted. Internal employees are on your payroll;
+              client-deployed / C2H captures staffing fields for client billing (stored on the employee record).
+            </p>
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                <h3 className="text-sm font-semibold text-slate-900">1. Add existing employee</h3>
+                <p className="mt-1 text-xs text-slate-600">For people already on your team who need an employee profile and optional login in DMAG's TalentOS.</p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${manualTab === "single" ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}
+                    onClick={() => setManualTab("single")}
+                  >
+                    Single
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${manualTab === "bulk" ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}
+                    onClick={() => setManualTab("bulk")}
+                  >
+                    Bulk JSON
+                  </button>
+                </div>
+
+                {manualTab === "single" ? (
+                  <div className="mt-4 space-y-3">
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                      <p className="text-xs font-semibold text-slate-800">Workforce category</p>
+                      <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <input
+                          type="radio"
+                          name="wf-manual"
+                          checked={workforceCategoryManual === "internal"}
+                          onChange={() => {
+                            setWorkforceCategoryManual("internal");
+                            setManualForm((f) => ({ ...f, employmentType: "Permanent" }));
+                          }}
+                        />
+                        Internal employee (works for our company)
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <input
+                          type="radio"
+                          name="wf-manual"
+                          checked={workforceCategoryManual === "client"}
+                          onChange={() => {
+                            setWorkforceCategoryManual("client");
+                            setManualForm((f) => ({ ...f, employmentType: "C2H" }));
+                          }}
+                        />
+                        Client-deployed / C2H (staffing)
+                      </label>
+                    </div>
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <ValidatedInput placeholder="Full legal name" value={manualForm.fullName} error={manualErrors.fullName} onChange={(e) => setManualForm({ ...manualForm, fullName: e.target.value })} />
+                      <ValidatedInput placeholder="Work email (login)" value={manualForm.email} error={manualErrors.email} onChange={(e) => setManualForm({ ...manualForm, email: e.target.value })} />
+                      <ValidatedInput placeholder="Employee code" value={manualForm.employeeCode} error={manualErrors.employeeCode} onChange={(e) => setManualForm({ ...manualForm, employeeCode: e.target.value })} />
+                      <ValidatedInput type="date" value={manualForm.joinDate} error={manualErrors.joinDate} onChange={(e) => setManualForm({ ...manualForm, joinDate: e.target.value })} />
+                      <ValidatedInput placeholder="Designation" value={manualForm.designation} onChange={(e) => setManualForm({ ...manualForm, designation: e.target.value })} />
+                      <ValidatedInput placeholder="Department" value={manualForm.department} onChange={(e) => setManualForm({ ...manualForm, department: e.target.value })} />
+                      <ValidatedInput placeholder="Salary (number)" value={manualForm.salary} onChange={(e) => setManualForm({ ...manualForm, salary: e.target.value })} />
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">Employment type (required)</label>
+                        <select
+                          className="input-field w-full text-sm"
+                          value={manualForm.employmentType}
+                          onChange={(e) => setManualForm({ ...manualForm, employmentType: e.target.value })}
+                        >
+                          {EMPLOYMENT_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {showStaffingManual ? (
+                      <div className="grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 md:grid-cols-2">
+                        <p className="md:col-span-2 text-xs font-semibold text-indigo-900">Client / C2H staffing details</p>
+                        <ValidatedInput placeholder="Client company" value={staffingForm.clientCompany} onChange={(e) => setStaffingForm({ ...staffingForm, clientCompany: e.target.value })} />
+                        <ValidatedInput placeholder="Vendor company" value={staffingForm.vendorCompany} onChange={(e) => setStaffingForm({ ...staffingForm, vendorCompany: e.target.value })} />
+                        <ValidatedInput placeholder="Deployment status" value={staffingForm.deploymentStatus} onChange={(e) => setStaffingForm({ ...staffingForm, deploymentStatus: e.target.value })} />
+                        <ValidatedInput placeholder="Working location" value={staffingForm.workLocation} onChange={(e) => setStaffingForm({ ...staffingForm, workLocation: e.target.value })} />
+                        <ValidatedInput type="date" placeholder="Contract start" value={staffingForm.contractStart} onChange={(e) => setStaffingForm({ ...staffingForm, contractStart: e.target.value })} />
+                        <ValidatedInput type="date" placeholder="Contract end" value={staffingForm.contractEnd} onChange={(e) => setStaffingForm({ ...staffingForm, contractEnd: e.target.value })} />
+                        <ValidatedInput placeholder="Billing rate (client)" value={staffingForm.billingRate} onChange={(e) => setStaffingForm({ ...staffingForm, billingRate: e.target.value })} />
+                        <ValidatedInput placeholder="Payout / salary to employee" value={staffingForm.payoutSalary} onChange={(e) => setStaffingForm({ ...staffingForm, payoutSalary: e.target.value })} />
+                        <ValidatedInput placeholder="Margin / profit note (placeholder)" value={staffingForm.marginNote} onChange={(e) => setStaffingForm({ ...staffingForm, marginNote: e.target.value })} />
+                        <ValidatedInput placeholder="Reporting manager / client SPOC" value={staffingForm.reportingContact} onChange={(e) => setStaffingForm({ ...staffingForm, reportingContact: e.target.value })} />
+                      </div>
+                    ) : null}
+                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                      <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <input type="checkbox" checked={manualUseCustomPassword} onChange={(e) => setManualUseCustomPassword(e.target.checked)} />
+                        Set a custom Employee login password now (12+ chars, letters and numbers). If unchecked, a secure password is generated after you save.
+                      </label>
+                      {manualUseCustomPassword ? (
+                        <ValidatedInput
+                          className="mt-2"
+                          type="password"
+                          placeholder="Password"
+                          value={manualForm.password}
+                          onChange={(e) => setManualForm({ ...manualForm, password: e.target.value })}
+                        />
+                      ) : null}
+                    </div>
+                    <button type="button" disabled={!canManageHr} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-40" onClick={createManualEmployee}>
+                      Save employee
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    <p className="text-xs text-slate-600">
+                      Each row must include <code className="rounded bg-white px-1">fullName</code>, <code className="rounded bg-white px-1">email</code>,{" "}
+                      <code className="rounded bg-white px-1">employeeCode</code>, <code className="rounded bg-white px-1">joinDate</code>. Optional:{" "}
+                      <code className="rounded bg-white px-1">password</code> (otherwise auto-generated), <code className="rounded bg-white px-1">employmentType</code>,{" "}
+                      <code className="rounded bg-white px-1">staffingMeta</code>.
+                    </p>
+                    <textarea className="h-40 w-full rounded-lg border border-slate-200 p-2 font-mono text-xs" value={bulkRaw} onChange={(e) => setBulkRaw(e.target.value)} />
+                    <button type="button" disabled={!canManageHr} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-40" onClick={runBulkEmployees}>
+                      Run bulk import
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h3 className="text-sm font-semibold text-slate-900">2. Convert candidate to employee</h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Use after an offer is <strong>Accepted</strong> in Recruitment. This keeps the candidate → employee link and creates the Employee login.
+                </p>
+                {!acceptedOffers.length ? (
+                  <p className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                    No accepted offers yet. Finalize an offer on the{" "}
+                    <Link href="/dashboard/recruiter#offers" className="font-semibold underline">
+                      Recruiter dashboard
+                    </Link>
+                    , then return here.
+                  </p>
+                ) : null}
+                <div className="mt-4 space-y-3">
+                  <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-slate-800">Workforce category</p>
+                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="radio"
+                        name="wf-convert"
+                        checked={workforceCategoryConvert === "internal"}
+                        onChange={() => {
+                          setWorkforceCategoryConvert("internal");
+                          setHireForm((f) => ({ ...f, employmentType: "Permanent" }));
+                        }}
+                      />
+                      Internal employee
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="radio"
+                        name="wf-convert"
+                        checked={workforceCategoryConvert === "client"}
+                        onChange={() => {
+                          setWorkforceCategoryConvert("client");
+                          setHireForm((f) => ({ ...f, employmentType: "C2H" }));
+                        }}
+                      />
+                      Client-deployed / C2H
+                    </label>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">Candidate from accepted offer</label>
+                    <select
+                      className="input-field w-full text-sm"
+                      value={hireForm.candidateId}
+                      onChange={(e) => setHireForm({ ...hireForm, candidateId: e.target.value })}
+                    >
+                      <option value="">Select candidate…</option>
+                      {acceptedOffers.map((o) => {
+                        const cid = o.candidateId?._id || o.candidateId;
+                        const label = o.candidateId?.fullName || cid;
+                        return (
+                          <option key={o._id} value={cid}>
+                            {label}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {hireErrors.candidateId && !hireForm.candidateId ? <p className="mt-1 text-xs text-rose-600">Required</p> : null}
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    <ValidatedInput placeholder="Employee code" value={hireForm.employeeCode} error={hireErrors.employeeCode} onChange={(e) => setHireForm({ ...hireForm, employeeCode: e.target.value })} />
+                    <ValidatedInput type="date" value={hireForm.joinDate} error={hireErrors.joinDate} onChange={(e) => setHireForm({ ...hireForm, joinDate: e.target.value })} />
+                    <ValidatedInput placeholder="Designation" value={hireForm.designation} onChange={(e) => setHireForm({ ...hireForm, designation: e.target.value })} />
+                    <ValidatedInput placeholder="Department" value={hireForm.department} onChange={(e) => setHireForm({ ...hireForm, department: e.target.value })} />
+                    <ValidatedInput placeholder="Salary (number)" value={hireForm.salary} onChange={(e) => setHireForm({ ...hireForm, salary: e.target.value })} />
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Employment type (required)</label>
+                      <select
+                        className="input-field w-full text-sm"
+                        value={hireForm.employmentType}
+                        onChange={(e) => setHireForm({ ...hireForm, employmentType: e.target.value })}
+                      >
+                        {EMPLOYMENT_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {showStaffingConvert ? (
+                    <div className="grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 md:grid-cols-2">
+                      <p className="md:col-span-2 text-xs font-semibold text-indigo-900">Client / C2H staffing details</p>
+                      <ValidatedInput placeholder="Client company" value={staffingFormConvert.clientCompany} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, clientCompany: e.target.value })} />
+                      <ValidatedInput placeholder="Vendor company" value={staffingFormConvert.vendorCompany} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, vendorCompany: e.target.value })} />
+                      <ValidatedInput placeholder="Deployment status" value={staffingFormConvert.deploymentStatus} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, deploymentStatus: e.target.value })} />
+                      <ValidatedInput placeholder="Working location" value={staffingFormConvert.workLocation} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, workLocation: e.target.value })} />
+                      <ValidatedInput type="date" value={staffingFormConvert.contractStart} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractStart: e.target.value })} />
+                      <ValidatedInput type="date" value={staffingFormConvert.contractEnd} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractEnd: e.target.value })} />
+                      <ValidatedInput placeholder="Billing rate (client)" value={staffingFormConvert.billingRate} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, billingRate: e.target.value })} />
+                      <ValidatedInput placeholder="Payout / salary to employee" value={staffingFormConvert.payoutSalary} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, payoutSalary: e.target.value })} />
+                      <ValidatedInput placeholder="Margin / profit note (placeholder)" value={staffingFormConvert.marginNote} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, marginNote: e.target.value })} />
+                      <ValidatedInput placeholder="Reporting manager / client SPOC" value={staffingFormConvert.reportingContact} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, reportingContact: e.target.value })} />
+                    </div>
+                  ) : null}
+                  <ValidatedInput placeholder="Login email override (optional)" value={hireForm.email} onChange={(e) => setHireForm({ ...hireForm, email: e.target.value })} />
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                      <input type="checkbox" checked={hireUseCustomPassword} onChange={(e) => setHireUseCustomPassword(e.target.checked)} />
+                      Set a custom Employee login password now (12+ chars, letters and numbers). If unchecked, a secure password is generated when you convert.
+                    </label>
+                    {hireUseCustomPassword ? (
+                      <ValidatedInput
+                        className="mt-2"
+                        type="password"
+                        placeholder="Password"
+                        value={hireForm.password}
+                        onChange={(e) => setHireForm({ ...hireForm, password: e.target.value })}
+                      />
+                    ) : null}
+                  </div>
+                  <button type="button" disabled={!canManageHr} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-40" onClick={hireCandidate}>
+                    Convert candidate to employee
+                  </button>
+                </div>
+              </div>
             </div>
           </SectionBlock>
         </div>
@@ -329,7 +743,7 @@ export default function HRDashboard() {
         </div>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <div id="employees">
+          <div id="employee-directory">
             <SectionBlock title="Employee directory">
               <p className="mb-3 text-sm text-slate-600">Use these employee IDs when creating shifts, reimbursements, and payroll-related actions.</p>
               <div className="max-h-72 overflow-auto rounded-2xl border border-slate-200">
@@ -339,6 +753,7 @@ export default function HRDashboard() {
                       <th className="px-4 py-3">Employee ID</th>
                       <th className="px-4 py-3">Code</th>
                       <th className="px-4 py-3">Person</th>
+                      <th className="px-4 py-3">Type</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -347,12 +762,13 @@ export default function HRDashboard() {
                         <td className="px-4 py-3 font-mono text-xs text-slate-600">{row._id}</td>
                         <td className="px-4 py-3">{row.employeeCode || "—"}</td>
                         <td className="px-4 py-3">{row.userId?.name || "—"}</td>
+                        <td className="px-4 py-3 text-xs text-slate-600">{row.employmentType || "—"}</td>
                       </tr>
                     ))}
                     {!employees.length ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6 text-slate-500">
-                          No employees added yet. Convert a hired candidate or add an employee to begin people operations.
+                        <td colSpan={4} className="px-4 py-6 text-slate-500">
+                          No employees added yet. Use employee onboarding above to add your team.
                         </td>
                       </tr>
                     ) : null}
@@ -369,7 +785,9 @@ export default function HRDashboard() {
                   {todayAttendance.slice(0, 5).map((row) => (
                     <div key={row._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                       <p className="text-sm font-medium text-slate-900">{row.employeeId?.userId?.name || row.employeeId || "Attendance record"}</p>
-                      <p className="mt-1 text-xs text-slate-500">{row.status || "Marked"} · {row.date ? new Date(row.date).toLocaleDateString() : "Today"}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {row.status || "Marked"} · {row.date ? new Date(row.date).toLocaleDateString() : "Today"}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -390,7 +808,9 @@ export default function HRDashboard() {
                   {pendingLeaves.slice(0, 5).map((item) => (
                     <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                       <p className="text-sm font-medium text-slate-900">{item.employeeId?.userId?.name || item.employeeId || "Leave request"}</p>
-                      <p className="mt-1 text-xs text-slate-500">{item.leaveType || "Leave"} · {item.status}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {item.leaveType || "Leave"} · {item.status}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -414,30 +834,9 @@ export default function HRDashboard() {
         <div className="grid gap-4 xl:grid-cols-2">
           <div className="xl:col-span-2">
             <FeedbackBanner message={feedback.message} type={feedback.type} />
-            {hireNote ? (
-              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">{hireNote}</p>
+            {credentialNote ? (
+              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">{credentialNote}</p>
             ) : null}
-          </div>
-
-          <div className="xl:col-span-2">
-            <SectionBlock title="Hire a candidate (create employee + login)">
-              <p className="mb-3 text-xs text-slate-600">
-                Turns a <strong>candidate</strong> into an <strong>employee</strong> and creates an <strong>Employee</strong> role login.
-              </p>
-              <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
-                <ValidatedInput placeholder="Candidate ID (from pipeline)" value={hireForm.candidateId} error={hireErrors.candidateId} onChange={(e) => setHireForm({ ...hireForm, candidateId: e.target.value })} />
-                <ValidatedInput placeholder="Employee code (e.g. EMP001)" value={hireForm.employeeCode} error={hireErrors.employeeCode} onChange={(e) => setHireForm({ ...hireForm, employeeCode: e.target.value })} />
-                <ValidatedInput type="date" value={hireForm.joinDate} error={hireErrors.joinDate} onChange={(e) => setHireForm({ ...hireForm, joinDate: e.target.value })} />
-                <ValidatedInput placeholder="Designation (optional)" value={hireForm.designation} onChange={(e) => setHireForm({ ...hireForm, designation: e.target.value })} />
-                <ValidatedInput placeholder="Department (optional)" value={hireForm.department} onChange={(e) => setHireForm({ ...hireForm, department: e.target.value })} />
-                <ValidatedInput placeholder="Salary (number)" value={hireForm.salary} onChange={(e) => setHireForm({ ...hireForm, salary: e.target.value })} />
-                <ValidatedInput placeholder="Login email override (optional)" value={hireForm.email} onChange={(e) => setHireForm({ ...hireForm, email: e.target.value })} />
-                <ValidatedInput type="password" placeholder="Password (optional)" value={hireForm.password} onChange={(e) => setHireForm({ ...hireForm, password: e.target.value })} />
-                <button type="button" disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40 lg:col-span-3" onClick={hireCandidate}>
-                  Hire candidate
-                </button>
-              </div>
-            </SectionBlock>
           </div>
 
           <SectionBlock title="Reimbursements" rightSlot={<span id="reimbursements" className="text-xs text-slate-500">Approval queue</span>}>
@@ -449,7 +848,9 @@ export default function HRDashboard() {
                   <ValidatedInput placeholder="Amount" value={reimbursementForm.amount} error={reimbursementErrors.amount} onChange={(e) => setReimbursementForm({ ...reimbursementForm, amount: e.target.value })} />
                   <ValidatedInput type="date" value={reimbursementForm.expenseDate} error={reimbursementErrors.expenseDate} onChange={(e) => setReimbursementForm({ ...reimbursementForm, expenseDate: e.target.value })} />
                   <ValidatedInput placeholder="Receipt URL" value={reimbursementForm.receiptUrl} onChange={(e) => setReimbursementForm({ ...reimbursementForm, receiptUrl: e.target.value })} />
-                  <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createReimbursement}>Create Reimbursement</button>
+                  <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createReimbursement}>
+                    Create Reimbursement
+                  </button>
                 </div>
               }
               searchValue={reimSearch}
@@ -465,10 +866,16 @@ export default function HRDashboard() {
               onNext={() => setReimPage((p) => p + 1)}
               renderItem={(item) => (
                 <div key={item._id} className="flex items-center justify-between rounded border p-2 text-xs">
-                  <span>{item.title} - {item.status}</span>
+                  <span>
+                    {item.title} - {item.status}
+                  </span>
                   <div className="space-x-2">
-                    <button disabled={!canManageHr} className="rounded bg-emerald-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => updateReimbursementStatus(item._id, "Approved")}>Approve</button>
-                    <button disabled={!canManageHr} className="rounded bg-rose-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => updateReimbursementStatus(item._id, "Rejected")}>Reject</button>
+                    <button disabled={!canManageHr} className="rounded bg-emerald-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => updateReimbursementStatus(item._id, "Approved")}>
+                      Approve
+                    </button>
+                    <button disabled={!canManageHr} className="rounded bg-rose-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => updateReimbursementStatus(item._id, "Rejected")}>
+                      Reject
+                    </button>
                   </div>
                 </div>
               )}
@@ -484,7 +891,9 @@ export default function HRDashboard() {
                   <ValidatedInput type="date" value={holidayForm.date} error={holidayErrors.date} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} />
                   <ValidatedInput placeholder="Type" value={holidayForm.type} onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value })} />
                   <ValidatedInput placeholder="Description" value={holidayForm.description} onChange={(e) => setHolidayForm({ ...holidayForm, description: e.target.value })} />
-                  <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createHoliday}>Add Holiday</button>
+                  <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createHoliday}>
+                    Add Holiday
+                  </button>
                 </div>
               }
               searchValue={holidaySearch}
@@ -501,7 +910,9 @@ export default function HRDashboard() {
               renderItem={(item) => (
                 <div key={item._id} className="flex items-center justify-between rounded border p-2 text-xs">
                   <span>{item.name}</span>
-                  <button disabled={!canManageHr} className="rounded bg-rose-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => deleteHoliday(item._id)}>Delete</button>
+                  <button disabled={!canManageHr} className="rounded bg-rose-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => deleteHoliday(item._id)}>
+                    Delete
+                  </button>
                 </div>
               )}
               emptyMessage="No holidays scheduled yet."
@@ -514,7 +925,9 @@ export default function HRDashboard() {
               <ValidatedInput type="date" value={shiftForm.shiftDate} error={shiftErrors.shiftDate} onChange={(e) => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} />
               <ValidatedInput type="time" value={shiftForm.startTime} error={shiftErrors.startTime} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
               <ValidatedInput type="time" value={shiftForm.endTime} error={shiftErrors.endTime} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
-              <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={assignShift}>Assign Shift</button>
+              <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={assignShift}>
+                Assign Shift
+              </button>
             </div>
             <p className="mt-2 text-xs text-slate-600">Assigned shifts: {shifts.length}</p>
           </SectionBlock>
@@ -522,8 +935,12 @@ export default function HRDashboard() {
           <SectionBlock title="HR Policy Configuration" rightSlot={<span className="text-xs text-slate-500">Workspace rules</span>}>
             <textarea className="h-48 w-full rounded bg-slate-50 p-3 text-xs text-slate-700" value={policyDraft} onChange={(e) => setPolicyDraft(e.target.value)} />
             <div className="mt-2 flex gap-2">
-              <button disabled={!canManageHr} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={savePolicy}>Save Policy</button>
-              <button className="rounded border px-3 py-1 text-xs" onClick={() => setPolicyDraft(JSON.stringify(policy || {}, null, 2))}>Reset</button>
+              <button disabled={!canManageHr} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={savePolicy}>
+                Save Policy
+              </button>
+              <button className="rounded border px-3 py-1 text-xs" onClick={() => setPolicyDraft(JSON.stringify(policy || {}, null, 2))}>
+                Reset
+              </button>
             </div>
           </SectionBlock>
         </div>

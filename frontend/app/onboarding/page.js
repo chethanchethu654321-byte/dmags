@@ -52,7 +52,7 @@ export default function OnboardingPage() {
   };
 
   return (
-    <DashboardShell title="Welcome to TalentOS">
+    <DashboardShell title="Welcome to DMAG's TalentOS">
       {loading ? <p className="text-slate-600">Loading workspace…</p> : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {profile && !loading ? (

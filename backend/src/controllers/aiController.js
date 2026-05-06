@@ -17,8 +17,11 @@ const advancedScoreCandidate = async (req, res) => {
 };
 
 const interviewQuestionGenerator = async (req, res) => {
-  const questions = await aiProvider.generateInterviewQuestions(req.body);
-  return res.json({ questions });
+  const out = await aiProvider.generateInterviewQuestions(req.body);
+  if (Array.isArray(out)) {
+    return res.json({ questions: out });
+  }
+  return res.json(out);
 };
 
 const jdGenerator = async (req, res) => {
@@ -26,9 +29,43 @@ const jdGenerator = async (req, res) => {
   return res.json({ jd });
 };
 
+const scoreResumeAgainstJob = async (req, res) => {
+  const { jobId, rawText, experienceYears } = req.body || {};
+  if (!jobId || rawText == null || !String(rawText).trim()) {
+    return res.status(400).json({ message: "jobId and rawText are required" });
+  }
+  const job = await Job.findOne({ _id: jobId, companyId: req.user.companyId }).lean();
+  if (!job) return res.status(404).json({ message: "Job not found" });
+
+  const parsed = await aiProvider.parseResume({ rawText: String(rawText) });
+  const candidateLike = {
+    fullName: parsed.fullName,
+    email: parsed.email,
+    phone: parsed.phone,
+    skills: parsed.skills,
+    experienceYears: experienceYears != null && experienceYears !== "" ? Number(experienceYears) : undefined
+  };
+  const { score, rationale } = await aiProvider.scoreCandidateAdvanced({
+    candidate: candidateLike,
+    jd: job.description || ""
+  });
+
+  return res.json({
+    score,
+    rationale,
+    parsed: {
+      fullName: parsed.fullName,
+      email: parsed.email,
+      skills: parsed.skills || [],
+      summary: parsed.summary
+    }
+  });
+};
+
 module.exports = {
   parseResumeController,
   advancedScoreCandidate,
   interviewQuestionGenerator,
-  jdGenerator
+  jdGenerator,
+  scoreResumeAgainstJob
 };

@@ -23,7 +23,7 @@ export default function HomePage() {
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       <Navbar />
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-        <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">DMAG TalentOS</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">DMAG's TalentOS</p>
         <h1 className="mt-3 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
           Enterprise ATS and HR on one secure, multi-tenant platform
         </h1>

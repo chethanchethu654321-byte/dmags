@@ -172,7 +172,7 @@ export default function AdminDashboard() {
     <DashboardShell
       title="Admin dashboard"
       description="Business control center for recruitment, people operations, payroll readiness, performance, and subscription health."
-      primaryAction={{ label: "Add Employee", href: "/dashboard/hr#employees" }}
+      primaryAction={{ label: "Employee onboarding", href: "/dashboard/hr#employee-onboarding" }}
       breadcrumbs={[{ label: "Dashboard" }, { label: "Admin" }]}
       allowedRoles={["Admin"]}
     >
@@ -182,7 +182,7 @@ export default function AdminDashboard() {
         <section className="rounded-3xl border border-slate-200 bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-6 text-white shadow-sm">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-sm text-slate-200">{company?.name || "DMAG TalentOS"}</p>
+              <p className="text-sm text-slate-200">{company?.name || "DMAG's TalentOS"}</p>
               <h2 className="mt-2 text-2xl font-semibold">Welcome back</h2>
               <p className="mt-2 max-w-2xl text-sm text-slate-300">
                 Today is {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
@@ -203,7 +203,7 @@ export default function AdminDashboard() {
         <SectionBlock title="Quick actions">
           <QuickActions
             actions={[
-              { label: "Add Employee", description: "Create or convert a hire into an employee record.", href: "/dashboard/hr#employees" },
+              { label: "Employee onboarding", description: "Add employees, bulk import, or convert hired candidates.", href: "/dashboard/hr#employee-onboarding" },
               { label: "Create Job", description: "Open a new hiring requirement for recruiters.", href: "/dashboard/recruiter#jobs" },
               { label: "Add Candidate", description: "Move new applicants into the ATS pipeline.", href: "/dashboard/recruiter#candidates" },
               { label: "Run Payroll", description: "Review payroll readiness and current month status.", href: "#payroll" },

@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "DMAG TalentOS",
-  description: "Enterprise ATS + HR system"
+  title: "DMAG's TalentOS",
+  description: "DMAG's TalentOS — enterprise ATS + HR system"
 };
 
 export default function RootLayout({ children }) {

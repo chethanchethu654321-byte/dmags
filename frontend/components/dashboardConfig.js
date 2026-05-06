@@ -15,7 +15,7 @@ export const navigationByRole = {
       items: [
         { label: "Company Profile", href: "/dashboard/settings#company-profile" },
         { label: "Users & Roles", href: "/dashboard/settings#users-roles" },
-        { label: "Employees", href: "/dashboard/hr#employees" }
+        { label: "Employees", href: "/dashboard/hr#employee-onboarding" }
       ]
     },
     {
@@ -80,7 +80,7 @@ export const navigationByRole = {
   ],
   HR: [
     { label: "Dashboard", href: dashboardLinks.HR },
-    { label: "Employees", href: "/dashboard/hr#employees" },
+    { label: "Employees", href: "/dashboard/hr#employee-onboarding" },
     {
       label: "Recruitment",
       items: [
