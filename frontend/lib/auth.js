@@ -27,8 +27,13 @@ export function getCompany() {
   }
 }
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
 export function clearSession() {
   if (typeof window === "undefined") return;
+  // Best-effort server-side revocation of the refresh-token cookie; local
+  // cleanup must not wait on (or fail with) the network.
+  fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" }).catch(() => {});
   localStorage.removeItem("token");
   localStorage.removeItem("user");
   localStorage.removeItem("company");

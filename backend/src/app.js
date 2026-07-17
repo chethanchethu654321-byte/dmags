@@ -1,6 +1,9 @@
 const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
+const cookieParser = require("cookie-parser");
+const mongoose = require("mongoose");
+const { logger, initSentry, captureException } = require("./config/observability");
 const { getCorsOptions, helmetMiddleware } = require("./middlewares/configureSecurity");
 const optionalJwt = require("./middlewares/optionalJwt");
 const activityLogger = require("./middlewares/activityLogger");
@@ -31,10 +34,13 @@ const payrollAdvancedRoutes = require("./routes/payrollAdvancedRoutes");
 const performanceRoutes = require("./routes/performanceRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
 
+initSentry();
+
 const app = express();
 
 app.use(helmetMiddleware);
 app.use(cors(getCorsOptions()));
+app.use(cookieParser());
 
 app.post(
   "/api/billing/webhooks/stripe",
@@ -51,9 +57,17 @@ app.use(express.json({ limit: "2mb" }));
 app.use(optionalJwt);
 app.use(activityLogger);
 
-if (process.env.NODE_ENV !== "test") {
-  const format = process.env.NODE_ENV === "production" ? "combined" : "dev";
-  app.use(morgan(format));
+if (process.env.NODE_ENV === "production") {
+  // Structured JSON request logs in production (parseable by Render/Datadog/etc.).
+  const pinoHttp = require("pino-http");
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === "/health" }
+    })
+  );
+} else if (process.env.NODE_ENV !== "test") {
+  app.use(morgan("dev"));
 }
 
 app.get("/", (req, res) =>
@@ -64,7 +78,15 @@ app.get("/", (req, res) =>
     hint: "All application routes are under /api (e.g. POST /api/auth/login). Deploy the Next.js app separately (e.g. Vercel) for the website."
   })
 );
-app.get("/health", (req, res) => res.json({ status: "ok" }));
+app.get("/health", (req, res) => {
+  const dbState = mongoose.connection.readyState; // 1 = connected
+  const dbOk = dbState === 1;
+  return res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? "ok" : "degraded",
+    db: dbOk ? "connected" : "disconnected",
+    uptimeSeconds: Math.round(process.uptime())
+  });
+});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/billing", billingRoutes);
@@ -94,15 +116,21 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  if (err.name !== "CastError") {
-    console.error(err);
-  }
   if (err.name === "CastError") {
     return res.status(400).json({ message: "Invalid identifier format" });
   }
   if (err.code === 11000) {
     return res.status(409).json({ message: "Duplicate record constraint violation" });
   }
+  logger.error(
+    { err, method: req.method, path: (req.originalUrl || req.url || "").split("?")[0] },
+    "Unhandled request error"
+  );
+  captureException(err, {
+    method: req.method,
+    path: (req.originalUrl || req.url || "").split("?")[0],
+    companyId: req.user ? req.user.companyId : undefined
+  });
   return res.status(500).json({ message: "Internal server error" });
 });
 

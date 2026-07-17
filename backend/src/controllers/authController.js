@@ -1,14 +1,53 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const Company = require("../models/Company");
 const User = require("../models/User");
 const Subscription = require("../models/Subscription");
 const SubscriptionPlan = require("../models/SubscriptionPlan");
+const AuthToken = require("../models/AuthToken");
 const { ensureUniqueCompanySlug } = require("../services/slug");
 const { seedSubscriptionPlans } = require("../services/seedPlans");
 const { recordAudit } = require("../services/auditService");
 const { sendMail, isConfigured } = require("../services/emailService");
+const { validatePassword } = require("../utils/passwordPolicy");
+const {
+  REFRESH_COOKIE_NAME,
+  sha256,
+  signAccessToken,
+  issueRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+  revokeAllUserSessions,
+  clearRefreshCookie
+} = require("../services/authSessions");
+
+const appPublicUrl = () => (process.env.APP_PUBLIC_URL || "http://localhost:3000").replace(/\/$/, "");
+
+/**
+ * Creates a single-use token (raw returned, hash stored) for reset/verify emails.
+ */
+const createAuthToken = async ({ user, purpose, ttlMinutes }) => {
+  const raw = crypto.randomBytes(32).toString("hex");
+  await AuthToken.create({
+    companyId: user.companyId,
+    userId: user._id,
+    purpose,
+    tokenHash: sha256(raw),
+    expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000)
+  });
+  return raw;
+};
+
+const sendVerificationEmail = async (user, companyName) => {
+  if (!isConfigured()) return;
+  const raw = await createAuthToken({ user, purpose: "email_verify", ttlMinutes: 7 * 24 * 60 });
+  const link = `${appPublicUrl()}/verify-email?token=${raw}`;
+  await sendMail({
+    to: user.email,
+    subject: `Verify your email — ${companyName || "TalentOS"}`,
+    text: `Confirm this email address for your TalentOS account.\n\nOpen this link to verify:\n${link}\n\nThe link expires in 7 days. If you did not create this account, ignore this email.`
+  }).catch(() => {});
+};
 
 const timingSafeEqualStrings = (a, b) => {
   try {
@@ -21,16 +60,7 @@ const timingSafeEqualStrings = (a, b) => {
   }
 };
 
-const signToken = (user) =>
-  jwt.sign(
-    {
-      userId: user._id,
-      role: user.role,
-      companyId: user.companyId
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "4h" }
-  );
+const signToken = (user) => signAccessToken(user);
 
 const registerCompanyAdmin = async (req, res) => {
   try {
@@ -55,6 +85,10 @@ const registerCompanyAdmin = async (req, res) => {
     const { companyName, adminName, email, password } = req.body;
     if (!companyName || !adminName || !email || !password) {
       return res.status(400).json({ message: "Missing required fields" });
+    }
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
     }
 
     const slug = await ensureUniqueCompanySlug(companyName);
@@ -100,6 +134,7 @@ const registerCompanyAdmin = async (req, res) => {
     });
 
     const token = signToken(user);
+    await issueRefreshToken({ user, req, res });
     await recordAudit({
       companyId: company._id,
       actorUserId: user._id,
@@ -116,6 +151,7 @@ const registerCompanyAdmin = async (req, res) => {
         subject: `Welcome to TalentOS — ${company.name}`,
         text: `Your workspace "${company.name}" is live.\n\nWorkspace slug: ${slug}\nUse this slug when signing in if your email is registered with more than one company.\n\nTrial ends: ${trialEndsAt.toISOString().slice(0, 10)}.`
       }).catch(() => {});
+      void sendVerificationEmail(user, company.name);
     }
 
     return res.status(201).json({
@@ -183,6 +219,7 @@ const login = async (req, res) => {
     const company = await Company.findById(user.companyId).select("slug name onboardingCompletedAt").lean();
 
     const token = signToken(user);
+    await issueRefreshToken({ user, req, res });
     await recordAudit({
       companyId: user.companyId,
       actorUserId: user._id,
@@ -200,7 +237,8 @@ const login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        companyId: user.companyId
+        companyId: user.companyId,
+        emailVerified: Boolean(user.emailVerifiedAt)
       },
       company: company
         ? {
@@ -216,7 +254,199 @@ const login = async (req, res) => {
   }
 };
 
+/**
+ * Exchanges a valid refresh cookie for a fresh access token, rotating the
+ * refresh token in the process. 401 when the cookie is missing/invalid/reused.
+ */
+const refresh = async (req, res) => {
+  const rawToken = req.cookies ? req.cookies[REFRESH_COOKIE_NAME] : null;
+  const rotated = await rotateRefreshToken({ rawToken, req, res });
+  if (!rotated) {
+    clearRefreshCookie(res);
+    return res.status(401).json({ message: "Session expired. Sign in again." });
+  }
+
+  const user = await User.findById(rotated.record.userId).select("-password").lean();
+  if (!user) {
+    clearRefreshCookie(res);
+    return res.status(401).json({ message: "Session expired. Sign in again." });
+  }
+
+  const token = signAccessToken(user);
+  return res.json({
+    token,
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      companyId: user.companyId,
+      emailVerified: Boolean(user.emailVerifiedAt)
+    }
+  });
+};
+
+const logout = async (req, res) => {
+  const rawToken = req.cookies ? req.cookies[REFRESH_COOKIE_NAME] : null;
+  await revokeRefreshToken(rawToken);
+  clearRefreshCookie(res);
+  return res.json({ message: "Signed out" });
+};
+
+/**
+ * Always answers 200 with a generic message so attackers cannot probe which
+ * emails exist. Sends one reset email per matching user (an email may exist in
+ * several workspaces; optional workspaceSlug narrows it to one).
+ */
+const forgotPassword = async (req, res) => {
+  const genericResponse = {
+    message: "If that email is registered, a password reset link has been sent."
+  };
+
+  const { email, workspaceSlug } = req.body || {};
+  if (!email) {
+    return res.status(400).json({ message: "email is required" });
+  }
+  if (!isConfigured()) {
+    // Without SMTP there is no way to deliver the link; be explicit instead of
+    // silently pretending an email went out.
+    return res.status(503).json({
+      message: "Password reset by email is not available. Contact your workspace admin to reset your password."
+    });
+  }
+
+  const normalizedEmail = String(email).toLowerCase().trim();
+  const query = { email: normalizedEmail };
+  if (workspaceSlug) {
+    const company = await Company.findOne({ slug: String(workspaceSlug).trim().toLowerCase() })
+      .select("_id")
+      .lean();
+    if (!company) return res.json(genericResponse);
+    query.companyId = company._id;
+  }
+
+  const users = await User.find(query).select("_id companyId email name").lean();
+  for (const user of users) {
+    const company = await Company.findById(user.companyId).select("name slug").lean();
+    const raw = await createAuthToken({ user, purpose: "password_reset", ttlMinutes: 30 });
+    const link = `${appPublicUrl()}/reset-password?token=${raw}`;
+    await sendMail({
+      to: user.email,
+      subject: `Reset your TalentOS password${company ? ` — ${company.name}` : ""}`,
+      text: `A password reset was requested for your account${company ? ` in workspace "${company.name}" (slug: ${company.slug})` : ""}.\n\nOpen this link to choose a new password (valid for 30 minutes):\n${link}\n\nIf you did not request this, you can ignore this email; your password is unchanged.`
+    }).catch(() => {});
+    await recordAudit({
+      companyId: user.companyId,
+      actorUserId: user._id,
+      action: "auth.password_reset_requested",
+      resourceType: "User",
+      resourceId: user._id,
+      metadata: {},
+      req
+    });
+  }
+
+  return res.json(genericResponse);
+};
+
+const resetPassword = async (req, res) => {
+  const { token, password } = req.body || {};
+  if (!token || !password) {
+    return res.status(400).json({ message: "token and password are required" });
+  }
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return res.status(400).json({ message: passwordError });
+  }
+
+  const record = await AuthToken.findOne({
+    tokenHash: sha256(token),
+    purpose: "password_reset",
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+  if (!record) {
+    return res.status(400).json({ message: "This reset link is invalid or has expired. Request a new one." });
+  }
+
+  const user = await User.findById(record.userId);
+  if (!user) {
+    return res.status(400).json({ message: "This reset link is invalid or has expired. Request a new one." });
+  }
+
+  user.password = await bcrypt.hash(password, 10);
+  await user.save();
+  record.usedAt = new Date();
+  await record.save();
+
+  // Any leaked session dies with the old password.
+  await revokeAllUserSessions(user._id);
+
+  await recordAudit({
+    companyId: user.companyId,
+    actorUserId: user._id,
+    action: "auth.password_reset_completed",
+    resourceType: "User",
+    resourceId: user._id,
+    metadata: {},
+    req
+  });
+
+  return res.json({ message: "Password updated. Sign in with your new password." });
+};
+
+const verifyEmail = async (req, res) => {
+  const { token } = req.body || {};
+  if (!token) {
+    return res.status(400).json({ message: "token is required" });
+  }
+
+  const record = await AuthToken.findOne({
+    tokenHash: sha256(token),
+    purpose: "email_verify",
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+  if (!record) {
+    return res.status(400).json({ message: "This verification link is invalid or has expired." });
+  }
+
+  const user = await User.findById(record.userId);
+  if (!user) {
+    return res.status(400).json({ message: "This verification link is invalid or has expired." });
+  }
+
+  if (!user.emailVerifiedAt) {
+    user.emailVerifiedAt = new Date();
+    await user.save();
+  }
+  record.usedAt = new Date();
+  await record.save();
+
+  return res.json({ message: "Email verified. You're all set." });
+};
+
+/** Authenticated: re-sends the verification email for the current user. */
+const resendVerification = async (req, res) => {
+  const user = await User.findById(req.user.userId).select("-password").lean();
+  if (!user) return res.status(404).json({ message: "User not found" });
+  if (user.emailVerifiedAt) {
+    return res.json({ message: "Email is already verified." });
+  }
+  if (!isConfigured()) {
+    return res.status(503).json({ message: "Email sending is not configured on this server." });
+  }
+  await sendVerificationEmail(user, req.tenantCompany ? req.tenantCompany.name : "");
+  return res.json({ message: "Verification email sent." });
+};
+
 module.exports = {
   registerCompanyAdmin,
-  login
+  login,
+  refresh,
+  logout,
+  forgotPassword,
+  resetPassword,
+  verifyEmail,
+  resendVerification
 };

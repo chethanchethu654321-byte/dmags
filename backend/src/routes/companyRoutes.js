@@ -3,7 +3,8 @@ const {
   getCompanyProfile,
   updateCompanyProfile,
   completeOnboarding,
-  createUserInTenant
+  createUserInTenant,
+  adminResetUserPassword
 } = require("../controllers/companyController");
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
@@ -16,5 +17,6 @@ router.get("/profile", asyncHandler(getCompanyProfile));
 router.patch("/profile", requireRoles("Admin"), requirePermission("company.settings"), asyncHandler(updateCompanyProfile));
 router.post("/onboarding/complete", requireRoles("Admin"), asyncHandler(completeOnboarding));
 router.post("/users", requireRoles("Admin"), asyncHandler(createUserInTenant));
+router.post("/users/:userId/reset-password", requireRoles("Admin"), asyncHandler(adminResetUserPassword));
 
 module.exports = router;

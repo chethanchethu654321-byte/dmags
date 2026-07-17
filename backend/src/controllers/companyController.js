@@ -2,6 +2,8 @@ const Company = require("../models/Company");
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const { recordAudit } = require("../services/auditService");
+const { validatePassword, generatePassword } = require("../utils/passwordPolicy");
+const { revokeAllUserSessions } = require("../services/authSessions");
 
 const stripBillingAndProviderFields = (company) => {
   if (!company || typeof company !== "object") return company;
@@ -80,6 +82,10 @@ const createUserInTenant = async (req, res) => {
   if (!name || !email || !password || !role) {
     return res.status(400).json({ message: "Missing fields" });
   }
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return res.status(400).json({ message: passwordError });
+  }
   const hashed = await bcrypt.hash(password, 10);
   const user = await User.create({
     companyId: req.user.companyId,
@@ -100,9 +106,61 @@ const createUserInTenant = async (req, res) => {
   return res.status(201).json({ id: user._id, name: user.name, role: user.role, email: user.email });
 };
 
+/**
+ * Admin sets or auto-generates a new password for a user in the same tenant.
+ * All of the target user's sessions are revoked. When auto-generated, the
+ * password is returned once in the response and never stored in plaintext.
+ */
+const adminResetUserPassword = async (req, res) => {
+  const { userId } = req.params;
+  const { newPassword } = req.body || {};
+
+  const user = await User.findOne({ _id: userId, companyId: req.user.companyId });
+  if (!user) {
+    return res.status(404).json({ message: "User not found in this workspace" });
+  }
+
+  let finalPassword = typeof newPassword === "string" && newPassword.trim() ? newPassword.trim() : null;
+  let generated = false;
+  if (finalPassword) {
+    const passwordError = validatePassword(finalPassword);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+  } else {
+    finalPassword = generatePassword();
+    generated = true;
+  }
+
+  user.password = await bcrypt.hash(finalPassword, 10);
+  await user.save();
+  await revokeAllUserSessions(user._id);
+
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "company.user_password_reset",
+    resourceType: "User",
+    resourceId: user._id,
+    metadata: { generated },
+    req
+  });
+
+  return res.json({
+    message: "Password reset. The user has been signed out of all sessions.",
+    ...(generated
+      ? {
+          temporaryPassword: finalPassword,
+          note: "Share this password securely; it is not stored in plaintext and cannot be retrieved again."
+        }
+      : {})
+  });
+};
+
 module.exports = {
   getCompanyProfile,
   updateCompanyProfile,
   completeOnboarding,
-  createUserInTenant
+  createUserInTenant,
+  adminResetUserPassword
 };

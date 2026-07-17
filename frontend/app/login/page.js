@@ -91,6 +91,11 @@ export default function LoginPage() {
             <button type="submit" className="btn-primary" disabled={loading}>
               {loading ? "Signing in…" : "Sign in"}
             </button>
+            <p className="text-right text-sm">
+              <Link href="/forgot-password" className="font-semibold text-indigo-600 hover:text-indigo-500">
+                Forgot password?
+              </Link>
+            </p>
           </form>
           <p className="mt-6 text-center text-sm text-slate-600">
             New to DMAG's TalentOS?{" "}

@@ -32,8 +32,9 @@ const getCorsOptions = () => {
   return { origin: true, credentials: true };
 };
 
+// Helmet defaults include a restrictive Content-Security-Policy, which is safe
+// for a JSON API and hardens any HTML error/status responses.
 const helmetMiddleware = helmet({
-  contentSecurityPolicy: false,
   crossOriginResourcePolicy: { policy: "cross-origin" }
 });
 

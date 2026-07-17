@@ -10,7 +10,8 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["Admin", "HR", "Recruiter", "Employee"],
       required: true
-    }
+    },
+    emailVerifiedAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

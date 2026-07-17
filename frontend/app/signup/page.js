@@ -88,10 +88,11 @@ export default function SignupPage() {
                 className="input-field"
                 type="password"
                 required
-                minLength={8}
+                minLength={12}
+                autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="At least 8 characters"
+                placeholder="At least 12 characters, with a letter and a number"
               />
             </div>
             {error ? <p className="text-sm text-red-600">{error}</p> : null}

@@ -26,8 +26,15 @@ export async function POST(request) {
 
   const text = await upstream.text();
   const contentType = upstream.headers.get("content-type") || "application/json";
+  const responseHeaders = new Headers({ "Content-Type": contentType });
+  // Forward the refresh-token cookie set by the API so the browser session
+  // survives access-token expiry right after signup.
+  const setCookie = upstream.headers.getSetCookie ? upstream.headers.getSetCookie() : [];
+  for (const cookie of setCookie) {
+    responseHeaders.append("Set-Cookie", cookie);
+  }
   return new NextResponse(text, {
     status: upstream.status,
-    headers: { "Content-Type": contentType }
+    headers: responseHeaders
   });
 }
