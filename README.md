@@ -18,5 +18,14 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/auth-security.test.js` — password reset, email verification, refresh-token rotation/revocation, admin password reset
 - `backend/tests/payroll-leave.test.js` — payroll math, input validation, leave balance lifecycle
 - `backend/tests/billing-webhooks.test.js` — Razorpay webhook signature verification and subscription state transitions
+- `backend/tests/phase2-limits-platform.test.js` — numeric plan limits, platform operator console, CSV export, resume file parsing
 
 Run locally: `cd backend && npm test`
+
+## Operations
+
+- **Plan limits:** numeric ceilings (users/jobs/candidates) are seeded per plan and enforced at the API (`403 PLAN_LIMIT_REACHED`); usage is shown on the Billing page.
+- **Platform console:** set `PLATFORM_ADMIN_KEY` on the API, then open `/platform` on the frontend to list tenants, suspend/reactivate, and extend trials.
+- **Data export:** Admins can download employees/candidates/payroll/leaves/attendance as CSV from Settings.
+- **Scaling:** set `REDIS_URL` to share rate-limit counters across API instances; activity/audit logs auto-expire via TTL (`ACTIVITY_LOG_RETENTION_DAYS`, `AUDIT_LOG_RETENTION_DAYS`).
+- **Load testing:** `k6 run loadtest/k6-smoke.js -e BASE_URL=... -e EMAIL=... -e PASSWORD=...` (staging only).

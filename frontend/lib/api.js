@@ -70,6 +70,14 @@ export async function apiRequest(path, options = {}) {
   return data;
 }
 
+/** Multipart upload — the browser sets the Content-Type boundary itself. */
+export async function apiUpload(path, formData) {
+  const response = await authorizedFetch(path, { method: "POST", body: formData });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "Upload failed");
+  return data;
+}
+
 export async function apiDownloadBlob(path) {
   const response = await authorizedFetch(path);
   if (!response.ok) {

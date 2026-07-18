@@ -6,7 +6,8 @@ const {
   createStripePortal,
   createRazorpaySubscription,
   listInvoices,
-  downloadInvoicePdf
+  downloadInvoicePdf,
+  getUsage
 } = require("../controllers/billingController");
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
@@ -19,6 +20,7 @@ router.get("/plans", asyncHandler(listPublicPlans));
 
 router.use(auth);
 router.get("/state", requireRoles("Admin"), asyncHandler(getBillingState));
+router.get("/usage", requireRoles("Admin"), asyncHandler(getUsage));
 router.post(
   "/checkout/stripe",
   requireRoles("Admin"),

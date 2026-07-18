@@ -111,6 +111,7 @@ const registerCompanyAdmin = async (req, res) => {
       subscriptionStatus: "trialing",
       planSlug: "trial",
       planFeatures,
+      planLimits: trialPlan?.limits || { users: 25, jobs: 10, candidates: 500 },
       trialEndsAt
     });
 

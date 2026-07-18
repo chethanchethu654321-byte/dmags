@@ -8,6 +8,13 @@ const featureSchema = {
   integrationsMessaging: { type: Boolean, default: false }
 };
 
+// 0 (or missing) means unlimited.
+const limitSchema = {
+  users: { type: Number, default: 0, min: 0 },
+  jobs: { type: Number, default: 0, min: 0 },
+  candidates: { type: Number, default: 0, min: 0 }
+};
+
 const subscriptionPlanSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
@@ -17,6 +24,7 @@ const subscriptionPlanSchema = new mongoose.Schema(
     currency: { type: String, default: "USD", uppercase: true, maxlength: 3 },
     isPublic: { type: Boolean, default: true },
     features: featureSchema,
+    limits: limitSchema,
     stripePriceId: { type: String, default: "" },
     stripeProductId: { type: String, default: "" },
     razorpayPlanId: { type: String, default: "" },

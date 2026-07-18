@@ -7,6 +7,35 @@ const parseResumeController = async (req, res) => {
   return res.json(parsed);
 };
 
+/**
+ * Multipart variant: accepts a PDF/DOCX/TXT file, extracts its text, and runs
+ * the same resume parser. Returns the extracted rawText so the client can
+ * reuse it with other AI endpoints (e.g. resume-match-job).
+ */
+const parseResumeFileController = async (req, res) => {
+  const { extractResumeText } = require("../services/resumeExtract");
+  if (!req.file) {
+    return res.status(400).json({ message: "Attach a resume file in the 'file' field (PDF, DOCX, or TXT)" });
+  }
+  let rawText;
+  try {
+    rawText = await extractResumeText({
+      buffer: req.file.buffer,
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype || ""
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 400).json({ message: error.message });
+  }
+  if (!rawText) {
+    return res.status(422).json({
+      message: "No text could be extracted from this file (it may be a scanned image). Paste the resume text manually."
+    });
+  }
+  const parsed = await aiProvider.parseResume({ rawText });
+  return res.json({ parsed, rawText, fileName: req.file.originalname, textChars: rawText.length });
+};
+
 const advancedScoreCandidate = async (req, res) => {
   const candidate = await Candidate.findOne({ _id: req.params.id, companyId: req.user.companyId }).lean();
   if (!candidate) return res.status(404).json({ message: "Candidate not found" });
@@ -64,6 +93,7 @@ const scoreResumeAgainstJob = async (req, res) => {
 
 module.exports = {
   parseResumeController,
+  parseResumeFileController,
   advancedScoreCandidate,
   interviewQuestionGenerator,
   jdGenerator,

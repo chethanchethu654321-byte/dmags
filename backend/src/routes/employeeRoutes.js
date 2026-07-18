@@ -7,13 +7,20 @@ const {
 } = require("../controllers/employeeController");
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
+const enforcePlanLimit = require("../middlewares/enforcePlanLimit");
 
 const router = express.Router();
 
 router.use(auth);
 router.get("/", asyncHandler(listEmployees));
-router.post("/bulk", requireRoles("Admin", "HR"), asyncHandler(bulkCreateEmployees));
-router.post("/convert", requireRoles("Admin", "HR"), asyncHandler(convertCandidateToEmployee));
-router.post("/", requireRoles("Admin", "HR"), asyncHandler(createEmployeeManual));
+// Employee creation also creates a User login, so it consumes a seat.
+router.post(
+  "/bulk",
+  requireRoles("Admin", "HR"),
+  enforcePlanLimit("users", (req) => (Array.isArray(req.body.employees) ? req.body.employees.length : 1)),
+  asyncHandler(bulkCreateEmployees)
+);
+router.post("/convert", requireRoles("Admin", "HR"), enforcePlanLimit("users"), asyncHandler(convertCandidateToEmployee));
+router.post("/", requireRoles("Admin", "HR"), enforcePlanLimit("users"), asyncHandler(createEmployeeManual));
 
 module.exports = router;

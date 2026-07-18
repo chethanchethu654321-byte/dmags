@@ -4,6 +4,40 @@ const rateLimit = require("express-rate-limit");
 
 const isTest = process.env.NODE_ENV === "test";
 
+/**
+ * When REDIS_URL is set, rate-limit counters live in Redis so limits hold
+ * across multiple API instances. Without it, the in-memory store is used —
+ * fine for a single instance, not for horizontal scaling.
+ */
+let redisClient = null;
+const getRedisClient = () => {
+  const url = (process.env.REDIS_URL || "").trim();
+  if (!url) return null;
+  if (!redisClient) {
+    const Redis = require("ioredis");
+    redisClient = new Redis(url, {
+      maxRetriesPerRequest: 2,
+      enableOfflineQueue: false,
+      lazyConnect: false
+    });
+    redisClient.on("error", (err) => {
+      // Rate limiting degrades to failing open on Redis outage; log, don't crash.
+      console.error("Redis rate-limit store error:", err.message);
+    });
+  }
+  return redisClient;
+};
+
+const buildStore = (prefix) => {
+  const client = getRedisClient();
+  if (!client) return undefined; // express-rate-limit falls back to memory store
+  const { RedisStore } = require("rate-limit-redis");
+  return new RedisStore({
+    sendCommand: (...args) => client.call(...args),
+    prefix
+  });
+};
+
 const getCorsOptions = () => {
   const raw = process.env.CORS_ORIGINS || "";
   const origins = raw
@@ -15,7 +49,7 @@ const getCorsOptions = () => {
       origin: origins,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Company-Signup-Secret"]
+      allowedHeaders: ["Content-Type", "Authorization", "X-Company-Signup-Secret", "X-Platform-Admin-Key"]
     };
   }
   if (process.env.NODE_ENV === "production") {
@@ -26,7 +60,7 @@ const getCorsOptions = () => {
       origin: false,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Company-Signup-Secret"]
+      allowedHeaders: ["Content-Type", "Authorization", "X-Company-Signup-Secret", "X-Platform-Admin-Key"]
     };
   }
   return { origin: true, credentials: true };
@@ -43,6 +77,7 @@ const authIpLimiter = rateLimit({
   max: isTest ? 2000 : Number(process.env.RATE_LIMIT_AUTH_PER_IP) || 80,
   standardHeaders: true,
   legacyHeaders: false,
+  store: buildStore("rl:auth:"),
   message: { message: "Too many authentication attempts. Try again later." },
   skip: () => isTest && process.env.DISABLE_RATE_LIMIT === "1"
 });
@@ -52,6 +87,7 @@ const sensitiveOpLimiter = rateLimit({
   max: isTest ? 2000 : Number(process.env.RATE_LIMIT_SENSITIVE_PER_USER) || 30,
   standardHeaders: true,
   legacyHeaders: false,
+  store: buildStore("rl:sensitive:"),
   keyGenerator: (req) => (req.user ? `${req.user.companyId}:${req.user.userId}` : req.ip),
   message: { message: "Too many requests for this operation. Try again later." },
   skip: () => isTest && process.env.DISABLE_RATE_LIMIT === "1"

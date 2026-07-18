@@ -14,4 +14,10 @@ const activityLogSchema = new mongoose.Schema(
 
 activityLogSchema.index({ companyId: 1, createdAt: -1 });
 
+// Retention: request-activity logs expire automatically (default 180 days).
+// Note: changing ACTIVITY_LOG_RETENTION_DAYS after first deploy requires
+// dropping the old TTL index (Mongo pins expireAfterSeconds at creation).
+const retentionDays = Number(process.env.ACTIVITY_LOG_RETENTION_DAYS) || 180;
+activityLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: retentionDays * 24 * 60 * 60 });
+
 module.exports = mongoose.model("ActivityLog", activityLogSchema);

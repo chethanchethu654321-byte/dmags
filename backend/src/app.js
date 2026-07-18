@@ -33,6 +33,7 @@ const policyRoutes = require("./routes/policyRoutes");
 const payrollAdvancedRoutes = require("./routes/payrollAdvancedRoutes");
 const performanceRoutes = require("./routes/performanceRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
+const platformRoutes = require("./routes/platformRoutes");
 
 initSentry();
 
@@ -110,6 +111,7 @@ app.use("/api/policies", policyRoutes);
 app.use("/api/payroll-advanced", payrollAdvancedRoutes);
 app.use("/api/performance", performanceRoutes);
 app.use("/api/analytics", analyticsRoutes);
+app.use("/api/platform", platformRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });
@@ -118,6 +120,12 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   if (err.name === "CastError") {
     return res.status(400).json({ message: "Invalid identifier format" });
+  }
+  if (err.name === "MulterError") {
+    const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    return res.status(status).json({
+      message: err.code === "LIMIT_FILE_SIZE" ? "File is too large (max 5 MB)" : `Upload error: ${err.message}`
+    });
   }
   if (err.code === 11000) {
     return res.status(409).json({ message: "Duplicate record constraint violation" });

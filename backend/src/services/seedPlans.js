@@ -18,6 +18,7 @@ const DEFAULT_PLANS = [
       performance: true,
       integrationsMessaging: true
     },
+    limits: { users: 25, jobs: 10, candidates: 500 },
     stripePriceId: process.env.STRIPE_PRICE_TRIAL || "",
     stripeProductId: process.env.STRIPE_PRODUCT_TRIAL || "",
     razorpayPlanId: process.env.RAZORPAY_PLAN_TRIAL || ""
@@ -36,6 +37,7 @@ const DEFAULT_PLANS = [
       performance: true,
       integrationsMessaging: false
     },
+    limits: { users: 15, jobs: 10, candidates: 1000 },
     stripePriceId: process.env.STRIPE_PRICE_STARTER || "",
     stripeProductId: process.env.STRIPE_PRODUCT_STARTER || "",
     razorpayPlanId: process.env.RAZORPAY_PLAN_STARTER || ""
@@ -54,6 +56,7 @@ const DEFAULT_PLANS = [
       performance: true,
       integrationsMessaging: true
     },
+    limits: { users: 100, jobs: 50, candidates: 10000 },
     stripePriceId: process.env.STRIPE_PRICE_GROWTH || "",
     stripeProductId: process.env.STRIPE_PRODUCT_GROWTH || "",
     razorpayPlanId: process.env.RAZORPAY_PLAN_GROWTH || ""
@@ -72,6 +75,7 @@ const DEFAULT_PLANS = [
       performance: true,
       integrationsMessaging: true
     },
+    limits: { users: 1000, jobs: 500, candidates: 100000 },
     stripePriceId: process.env.STRIPE_PRICE_ENTERPRISE || "",
     stripeProductId: process.env.STRIPE_PRODUCT_ENTERPRISE || "",
     razorpayPlanId: process.env.RAZORPAY_PLAN_ENTERPRISE || ""
@@ -91,6 +95,7 @@ const DEFAULT_PLANS = [
       performance: false,
       integrationsMessaging: false
     },
+    limits: { users: 15, jobs: 10, candidates: 1000 },
     stripePriceId: "",
     stripeProductId: "",
     razorpayPlanId: ""
@@ -145,6 +150,13 @@ const ensureTrialDefaults = async () => {
       }
     }
   );
+  // Backfill numeric plan limits for companies created before limits existed.
+  for (const plan of DEFAULT_PLANS) {
+    await Company.updateMany(
+      { planSlug: plan.slug, $or: [{ planLimits: { $exists: false } }, { planLimits: null }] },
+      { $set: { planLimits: plan.limits } }
+    );
+  }
 };
 
 module.exports = {

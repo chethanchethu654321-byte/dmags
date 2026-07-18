@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardShell from "@/components/DashboardShell";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiDownloadBlob } from "@/lib/api";
 import { getUser, roleRoutes } from "@/lib/auth";
 
 export default function SettingsPage() {
@@ -15,6 +15,25 @@ export default function SettingsPage() {
   const [activity, setActivity] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [exportBusy, setExportBusy] = useState("");
+
+  const exportCsv = async (entity) => {
+    setExportBusy(entity);
+    setError("");
+    try {
+      const blob = await apiDownloadBlob(`/company/export/${entity}`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `talentos-${entity}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setExportBusy("");
+    }
+  };
 
   useEffect(() => {
     const user = getUser();
@@ -283,6 +302,26 @@ export default function SettingsPage() {
             </div>
           </section>
         ) : null}
+
+        <section id="export" className="card">
+          <h2 className="text-lg font-semibold text-slate-900">Data export</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Download your workspace data as CSV (opens in Excel / Google Sheets). Exports are logged in the audit trail.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["employees", "candidates", "payroll", "leaves", "attendance"].map((entity) => (
+              <button
+                key={entity}
+                type="button"
+                className="btn-secondary !w-auto px-4 capitalize"
+                onClick={() => exportCsv(entity)}
+                disabled={exportBusy === entity}
+              >
+                {exportBusy === entity ? "Preparing…" : entity}
+              </button>
+            ))}
+          </div>
+        </section>
 
         <section id="audit" className="card">
           <h2 className="text-lg font-semibold text-slate-900">Audit log</h2>

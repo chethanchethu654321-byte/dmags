@@ -6,9 +6,11 @@ const Subscription = require("../models/Subscription");
 const syncCompanyPlanFeatures = async (companyId, planSlug, extraFields = {}) => {
   const plan = await SubscriptionPlan.findOne({ slug: planSlug }).lean();
   const planFeatures = plan?.features || {};
+  const planLimits = plan?.limits || { users: 0, jobs: 0, candidates: 0 };
   await Company.findByIdAndUpdate(companyId, {
     planSlug,
     planFeatures,
+    planLimits,
     ...extraFields
   });
 };

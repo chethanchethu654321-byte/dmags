@@ -5,7 +5,7 @@ import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import SectionBlock from "@/components/SectionBlock";
 import KanbanBoard from "@/components/KanbanBoard";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUpload } from "@/lib/api";
 import { asApiList } from "@/lib/apiList";
 import FeedbackBanner from "@/components/FeedbackBanner";
 import { getUser } from "@/lib/auth";
@@ -281,7 +281,20 @@ export default function RecruiterDashboard() {
     setAssistantBusy("resume");
     setFeedback({ message: "", type: "info" });
     try {
-      const text = await file.text();
+      // PDF/DOCX go to the server for text extraction; plain text reads locally.
+      let text;
+      const lowerName = (file.name || "").toLowerCase();
+      if (lowerName.endsWith(".pdf") || lowerName.endsWith(".docx")) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const extracted = await apiUpload("/ai/resume-parse-file", formData);
+        text = extracted.rawText || "";
+      } else {
+        text = await file.text();
+      }
+      if (!text.trim()) {
+        throw new Error("No text could be read from this file.");
+      }
       const res = await apiRequest("/ai/resume-match-job", {
         method: "POST",
         body: JSON.stringify({

@@ -158,6 +158,8 @@ export default function BillingPage() {
           </div>
         ) : null}
 
+        <UsageSection />
+
         <div id="plans">
           <h2 className="text-lg font-semibold text-slate-900">Available plans</h2>
           <p className="mt-1 text-sm text-slate-600">Checkout uses your configured Stripe prices or Razorpay plan IDs in production.</p>
@@ -206,6 +208,57 @@ export default function BillingPage() {
         </div>
       </div>
     </DashboardShell>
+  );
+}
+
+function UsageSection() {
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        setData(await apiRequest("/billing/usage"));
+      } catch {
+        setData(null);
+      }
+    })();
+  }, []);
+
+  if (!data) return null;
+  const labels = { users: "Team seats", jobs: "Open jobs", candidates: "Candidates" };
+
+  return (
+    <div>
+      <h2 className="text-lg font-semibold text-slate-900">Plan usage</h2>
+      <p className="mt-1 text-sm text-slate-600">What your workspace is using against the limits of your current plan.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {Object.entries(data.usage || {}).map(([kind, u]) => {
+          const unlimited = u.limit == null;
+          const pct = unlimited ? 0 : Math.min(100, Math.round((u.current / u.limit) * 100));
+          const nearLimit = !unlimited && pct >= 80;
+          return (
+            <div key={kind} className="card">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{labels[kind] || kind}</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {u.current}
+                <span className="text-sm font-normal text-slate-500">{unlimited ? " / unlimited" : ` / ${u.limit}`}</span>
+              </p>
+              {!unlimited ? (
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full ${nearLimit ? "bg-amber-500" : "bg-indigo-500"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              ) : null}
+              {nearLimit ? (
+                <p className="mt-2 text-xs text-amber-700">Close to your plan limit — consider upgrading.</p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

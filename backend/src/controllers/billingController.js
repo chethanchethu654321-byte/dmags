@@ -2,6 +2,7 @@ const SubscriptionPlan = require("../models/SubscriptionPlan");
 const Company = require("../models/Company");
 const Invoice = require("../models/Invoice");
 const { ensureInvoicePdf } = require("../services/invoiceService");
+const { getUsageSummary } = require("../services/planLimits");
 
 const PAYMENT_GRACE_MS = 72 * 60 * 60 * 1000;
 
@@ -200,6 +201,12 @@ const downloadInvoicePdf = async (req, res) => {
   return res.send(Buffer.isBuffer(buf) ? buf : Buffer.from(buf));
 };
 
+/** Current usage vs numeric plan limits (limit null = unlimited). */
+const getUsage = async (req, res) => {
+  const usage = await getUsageSummary(req.tenantCompany);
+  return res.json({ planSlug: req.tenantCompany.planSlug, usage });
+};
+
 module.exports = {
   listPublicPlans,
   getBillingState,
@@ -207,5 +214,6 @@ module.exports = {
   createStripePortal,
   createRazorpaySubscription,
   listInvoices,
-  downloadInvoicePdf
+  downloadInvoicePdf,
+  getUsage
 };

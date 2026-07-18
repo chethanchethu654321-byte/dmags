@@ -25,7 +25,7 @@ const auth = async (req, res, next) => {
 
     const company = await Company.findById(user.companyId)
       .select(
-        "name slug isActive planSlug planFeatures subscriptionStatus trialEndsAt paymentGraceUntil stripeSubscriptionId razorpaySubscriptionId stripeCustomerId razorpayCustomerId onboardingCompletedAt billingEmail notificationSettings whatsappBusinessNumber paymentProvider"
+        "name slug isActive planSlug planFeatures planLimits subscriptionStatus trialEndsAt paymentGraceUntil stripeSubscriptionId razorpaySubscriptionId stripeCustomerId razorpayCustomerId onboardingCompletedAt billingEmail notificationSettings whatsappBusinessNumber paymentProvider"
       )
       .lean();
 

@@ -23,6 +23,12 @@ const companySchema = new mongoose.Schema(
     },
     planSlug: { type: String, default: "trial", lowercase: true, trim: true },
     planFeatures: planFeaturesSchema,
+    /** Numeric ceilings synced from the plan; 0 = unlimited. */
+    planLimits: {
+      users: { type: Number, default: 0, min: 0 },
+      jobs: { type: Number, default: 0, min: 0 },
+      candidates: { type: Number, default: 0, min: 0 }
+    },
     trialEndsAt: { type: Date },
     /** Brief extension while payment webhooks propagate (set when checkout starts). */
     paymentGraceUntil: { type: Date },
