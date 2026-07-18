@@ -20,12 +20,22 @@ const extractResumeText = async ({ buffer, originalName = "", mimeType = "" }) =
   const ext = path.extname(String(originalName)).toLowerCase();
 
   if (ext === ".pdf" || mimeType === "application/pdf") {
-    const pdfParse = require("pdf-parse");
+    // pdf-parse v2 exposes a class-based API (new PDFParse(...).getText()),
+    // unlike the v1 callable default export.
+    const { PDFParse } = require("pdf-parse");
+    let parser;
     try {
-      const data = await pdfParse(buffer);
-      return String(data.text || "").trim();
+      parser = new PDFParse({ data: buffer });
+      const data = await parser.getText();
+      return String(data.text || "")
+        .replace(/^-- \d+ of \d+ --$/gm, "") // strip page-number separators
+        .trim();
     } catch {
       throw badRequest("Could not read this PDF. Export it again or paste the resume text manually.");
+    } finally {
+      if (parser && typeof parser.destroy === "function") {
+        await parser.destroy().catch(() => {});
+      }
     }
   }
 

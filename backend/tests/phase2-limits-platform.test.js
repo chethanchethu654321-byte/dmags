@@ -251,4 +251,30 @@ describe("Phase 2: plan limits, platform console, CSV export", () => {
       .attach("file", Buffer.from("x"), { filename: "resume.exe", contentType: "application/octet-stream" });
     expect(unsupported.status).toBe(400);
   });
+
+  it("parses an uploaded PDF resume file through the AI pipeline", async () => {
+    const reg = await registerCompany();
+
+    // Generate a real PDF in-memory (pdfkit is already a dependency).
+    const PDFDocument = require("pdfkit");
+    const pdfBuffer = await new Promise((resolve, reject) => {
+      const doc = new PDFDocument();
+      const chunks = [];
+      doc.on("data", (c) => chunks.push(c));
+      doc.on("end", () => resolve(Buffer.concat(chunks)));
+      doc.on("error", reject);
+      doc.text("Ravi Kumar");
+      doc.text("ravi.kumar@example.com");
+      doc.text("Skills: node react mongodb");
+      doc.end();
+    });
+
+    const res = await request(app)
+      .post("/api/ai/resume-parse-file")
+      .set(authHeader(reg.body.token))
+      .attach("file", pdfBuffer, { filename: "resume.pdf", contentType: "application/pdf" });
+    expect(res.status).toBe(200);
+    expect(res.body.rawText).toContain("Ravi Kumar");
+    expect(res.body.parsed.email).toBe("ravi.kumar@example.com");
+  });
 });
