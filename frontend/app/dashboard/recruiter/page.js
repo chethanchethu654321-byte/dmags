@@ -274,7 +274,7 @@ export default function RecruiterDashboard() {
   const onResumeFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !selectedJobId) {
-      setFeedback({ message: "Select a job and a text-based resume file.", type: "error" });
+      setFeedback({ message: "Select a job and a resume file (PDF, Word, or TXT).", type: "error" });
       return;
     }
     setResumeMatch(null);
@@ -641,8 +641,14 @@ export default function RecruiterDashboard() {
                   />
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-800 ring-1 ring-slate-200">
-                  <input type="file" accept=".txt,.md,.csv,.html,text/plain" className="hidden" onChange={onResumeFile} disabled={!selectedJobId || Boolean(assistantBusy)} />
-                  {assistantBusy === "resume" ? "Parsing…" : "Upload resume (.txt / .html)"}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                    className="hidden"
+                    onChange={onResumeFile}
+                    disabled={!selectedJobId || Boolean(assistantBusy)}
+                  />
+                  {assistantBusy === "resume" ? "Parsing…" : "Upload resume (PDF, Word, or TXT)"}
                 </label>
               </div>
               {resumeMatch ? (
