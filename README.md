@@ -38,6 +38,16 @@ Run locally: `cd backend && npm test`
 - **Payslip PDF:** `GET /api/payroll/statutory/payslips/:id/pdf`.
 - **Statutory registers:** `GET /api/payroll/statutory/registers/{pf|esi|pt|tds}?month=YYYY-MM` (CSV).
 
+## Dashboard pages (Admin/HR)
+
+The Phase 5/6 backends are surfaced in the dashboards (linked from the sidebar):
+
+- **`/dashboard/payroll`** — run statutory payroll (CTC auto-split or explicit structure), review the breakdown, finalize/lock payslips, download payslip PDFs, and export PF/ESI/PT/TDS registers.
+- **`/dashboard/people`** — per-employee onboarding checklists and offboarding (with the login-disable + seat-reclaim confirmation).
+- **`/dashboard/documents`** — upload/list/download/delete employee documents.
+
+All three were verified end-to-end in a browser against a live API.
+
 ## HR lifecycle (Phase 5)
 
 - **Offboarding:** `POST /api/employees/:id/offboard` marks the employee `Exited`, disables the login, revokes their sessions, and reclaims the plan seat; exited staff are hidden from the directory (pass `?includeExited=true` to see them). Disabled accounts cannot log in.
