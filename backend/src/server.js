@@ -18,6 +18,15 @@ const bootstrap = async () => {
     await seedSubscriptionPlans();
     await backfillCompanySlugs();
     await ensureTrialDefaults();
+
+    // Daily scheduled jobs (leave accrual, trial reminders). Disable with
+    // DISABLE_CRON=1 (e.g. on replicas so only one instance runs them).
+    if (process.env.DISABLE_CRON !== "1") {
+      const cron = require("node-cron");
+      const { runDailyJobs } = require("./services/scheduledJobs");
+      cron.schedule(process.env.CRON_DAILY || "0 2 * * *", runDailyJobs);
+    }
+
     app.listen(PORT, () => {
       console.log(`TalentOS backend running on port ${PORT}`);
     });

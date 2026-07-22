@@ -40,6 +40,8 @@ const documentRoutes = require("./routes/documentRoutes");
 const onboardingRoutes = require("./routes/onboardingRoutes");
 const statutoryPayrollRoutes = require("./routes/statutoryPayrollRoutes");
 const staffingRoutes = require("./routes/staffingRoutes");
+const reportsRoutes = require("./routes/reportsRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 
 initSentry();
 
@@ -129,6 +131,8 @@ app.use("/api/documents", documentRoutes);
 app.use("/api/onboarding", onboardingRoutes);
 app.use("/api/payroll/statutory", statutoryPayrollRoutes);
 app.use("/api/staffing", staffingRoutes);
+app.use("/api/reports", reportsRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

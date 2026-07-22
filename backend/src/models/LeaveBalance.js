@@ -7,7 +7,9 @@ const leaveBalanceSchema = new mongoose.Schema(
     leaveType: { type: String, enum: ["Annual", "Sick", "Casual"], required: true },
     year: { type: Number, required: true },
     allocated: { type: Number, default: 12, min: 0 },
-    used: { type: Number, default: 0, min: 0 }
+    used: { type: Number, default: 0, min: 0 },
+    /** Months (YYYY-MM) already accrued, so the accrual job is idempotent. */
+    accruedMonths: { type: [String], default: [] }
   },
   { timestamps: true }
 );

@@ -6,6 +6,7 @@ const { findEmployeeForUser } = require("../services/accessScope");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
 const { computeWorkingDays, rangesOverlap } = require("../services/leaveCalc");
+const { notifyUser, notifyRole } = require("../services/notify");
 
 const applyLeave = async (req, res) => {
   const { employeeId, fromDate, toDate, leaveType = "Annual", reason } = req.body;
@@ -55,6 +56,14 @@ const applyLeave = async (req, res) => {
     companyId: req.user.companyId
   });
   void notifyNewLeaveRequest(leave, req.user.companyId);
+  void notifyRole({
+    companyId: req.user.companyId,
+    roles: ["Admin", "HR"],
+    type: "leave.requested",
+    title: "New leave request",
+    body: `${days} day(s) of ${leaveType} leave awaiting approval.`,
+    link: "/dashboard/hr#leaves"
+  });
   return res.status(201).json(leave);
 };
 
@@ -112,6 +121,20 @@ const updateLeaveStatus = async (req, res) => {
     { new: true }
   );
   void notifyLeaveApplicant({ leave, status, companyId: req.user.companyId });
+  // In-app notification to the applicant's user account.
+  void (async () => {
+    const emp = await Employee.findOne({ _id: leave.employeeId, companyId: req.user.companyId }).select("userId").lean();
+    if (emp?.userId) {
+      await notifyUser({
+        companyId: req.user.companyId,
+        userId: emp.userId,
+        type: "leave.decided",
+        title: `Leave ${status.toLowerCase()}`,
+        body: `Your ${leave.days} day(s) leave request was ${status.toLowerCase()}.`,
+        link: "/dashboard/employee#leaves"
+      });
+    }
+  })();
   await recordAudit({
     companyId: req.user.companyId,
     actorUserId: req.user.userId,

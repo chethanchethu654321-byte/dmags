@@ -60,6 +60,7 @@ export const navigationByRole = {
     {
       label: "Analytics",
       items: [
+        { label: "Reports & Metrics", href: "/dashboard/reports" },
         { label: "HR Analytics", href: "/dashboard/admin#analytics" },
         { label: "Recruitment Analytics", href: "/dashboard/admin#analytics" },
         { label: "Payroll Analytics", href: "/dashboard/admin#analytics" }
@@ -106,6 +107,8 @@ export const navigationByRole = {
     { label: "Basic Payroll", href: "/dashboard/hr#payroll" },
     { label: "Statutory Payroll", href: "/dashboard/payroll" },
     { label: "Performance", href: "/dashboard/hr#performance" },
+    { label: "Reports & Metrics", href: "/dashboard/reports" },
+    { label: "Notifications", href: "/dashboard/notifications" },
     { label: "Analytics", href: "/dashboard/hr#analytics" }
   ],
   Recruiter: [

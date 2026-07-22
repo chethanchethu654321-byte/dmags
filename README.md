@@ -25,8 +25,16 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/statutory-payroll.unit.test.js` — statutory calculation engine (PF/ESI/PT/TDS), hand-verified against FY2025-26 rules
 - `backend/tests/phase6-statutory-payroll.test.js` — policy config, statutory run, pay-cycle lock, payslip PDF, statutory registers
 - `backend/tests/phase7-staffing.test.js` — client→placement→timesheet→client-invoice loop, bench + margin, submissions, C2H conversion, tenant isolation
+- `backend/tests/phase8-analytics.test.js` — reports (funnel/attrition/headcount/metrics), notifications (emit + read), scheduled jobs (leave accrual idempotency, trial reminders)
 
 Run locally: `cd backend && npm test`
+
+## Analytics, reports & automation (Phase 8)
+
+- **Reports** (`/api/reports`, behind the `analytics` plan feature): `recruitment-funnel`, `offers`, `attrition`, `headcount` — each JSON or `?format=csv` — plus a `metrics` summary (time-to-hire from pipeline logs, offer acceptance rate, attrition rate). Surfaced at **`/dashboard/reports`**.
+- **In-app notifications** (`/api/notifications`): per-user list, unread count, mark read/all-read; emitted on new leave requests (to HR) and leave decisions (to the applicant). Surfaced at **`/dashboard/notifications`** (auto-expire after 90 days).
+- **Scheduled jobs** (`src/services/scheduledJobs.js`, run daily via node-cron in `server.js`, disable with `DISABLE_CRON=1`): monthly leave accrual (idempotent per month) and trial-ending reminders (deduped). Job functions are pure and unit-tested; `CRON_DAILY` overrides the schedule.
+- **Deferred:** the configurable workflow/approval-chain engine (most invasive, least testable) — planned as its own focused pass.
 
 ## Staffing / C2H (Phase 7)
 
