@@ -55,6 +55,10 @@ export default function RecruiterDashboard() {
   const [rankRows, setRankRows] = useState([]);
   const [resumeMatch, setResumeMatch] = useState(null);
   const [resumeYears, setResumeYears] = useState("");
+  const [candidateForm, setCandidateForm] = useState({ fullName: "", email: "", phone: "", skills: "", experienceYears: "" });
+  const [candidateBusy, setCandidateBusy] = useState(false);
+  const [resumeDrafts, setResumeDrafts] = useState([]);
+  const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
   const interviewErrors = {
     candidateId: interviewForm.candidateId ? "" : "Required",
     jobId: interviewForm.jobId ? "" : "Required",
@@ -352,6 +356,119 @@ export default function RecruiterDashboard() {
     });
     await loadInterviewsAndOffers();
     setFeedback({ message: `Offer marked as ${status}.`, type: "success" });
+  };
+
+  const refreshCandidateData = async () => {
+    await loadBoard();
+    const candRes = await apiRequest("/candidates?limit=100").catch(() => ({ data: [] }));
+    setCandidatesFlat(candRes?.data || []);
+  };
+
+  // Observation A: create a single candidate from a form.
+  const createCandidateManual = async () => {
+    if (!selectedJobId) {
+      setFeedback({ message: "Select a job before adding a candidate.", type: "error" });
+      return;
+    }
+    if (!candidateForm.fullName.trim() || !candidateForm.email.trim()) {
+      setFeedback({ message: "Full name and email are required.", type: "error" });
+      return;
+    }
+    setCandidateBusy(true);
+    setFeedback({ message: "", type: "info" });
+    try {
+      const body = {
+        jobId: selectedJobId,
+        fullName: candidateForm.fullName.trim(),
+        email: candidateForm.email.trim(),
+        ...(candidateForm.phone.trim() ? { phone: candidateForm.phone.trim() } : {}),
+        ...(candidateForm.skills.trim()
+          ? { skills: candidateForm.skills.split(",").map((s) => s.trim()).filter(Boolean) }
+          : {}),
+        ...(candidateForm.experienceYears !== "" ? { experienceYears: Number(candidateForm.experienceYears) } : {})
+      };
+      await apiRequest("/candidates", { method: "POST", body: JSON.stringify(body) });
+      setCandidateForm({ fullName: "", email: "", phone: "", skills: "", experienceYears: "" });
+      await refreshCandidateData();
+      setFeedback({ message: "Candidate added.", type: "success" });
+    } catch (error) {
+      // 409 = duplicate; surface the server's message.
+      setFeedback({ message: error.message || "Could not add candidate.", type: "error" });
+    } finally {
+      setCandidateBusy(false);
+    }
+  };
+
+  // Observation B: parse dropped resume files into editable drafts.
+  const onResumeFilesSelected = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    if (!selectedJobId) {
+      setFeedback({ message: "Select a job before uploading resumes.", type: "error" });
+      return;
+    }
+    setResumeUploadBusy(true);
+    setFeedback({ message: "", type: "info" });
+    try {
+      const formData = new FormData();
+      files.forEach((f) => formData.append("files", f));
+      const res = await apiUpload("/candidates/parse-resumes", formData);
+      const drafts = (res.drafts || []).map((d) => ({
+        fileName: d.fileName,
+        error: d.error || "",
+        include: !d.error,
+        fullName: d.draft?.fullName || "",
+        email: d.draft?.email || "",
+        phone: d.draft?.phone || "",
+        skills: (d.draft?.skills || []).join(", ")
+      }));
+      setResumeDrafts(drafts);
+      setFeedback({
+        message: `Parsed ${res.parsed}/${res.total} resume(s). Review and confirm below.`,
+        type: res.parsed ? "success" : "error"
+      });
+    } catch (error) {
+      setFeedback({ message: error.message || "Resume parsing failed.", type: "error" });
+    } finally {
+      setResumeUploadBusy(false);
+    }
+  };
+
+  const updateDraft = (idx, patch) =>
+    setResumeDrafts((prev) => prev.map((d, i) => (i === idx ? { ...d, ...patch } : d)));
+
+  const confirmResumeDrafts = async () => {
+    const chosen = resumeDrafts.filter((d) => d.include && !d.error && d.fullName.trim() && d.email.trim());
+    if (!chosen.length) {
+      setFeedback({ message: "No complete drafts selected (need name + email).", type: "error" });
+      return;
+    }
+    setResumeUploadBusy(true);
+    try {
+      const candidates = chosen.map((d) => ({
+        jobId: selectedJobId,
+        fullName: d.fullName.trim(),
+        email: d.email.trim(),
+        ...(d.phone.trim() ? { phone: d.phone.trim() } : {}),
+        ...(d.skills.trim() ? { skills: d.skills.split(",").map((s) => s.trim()).filter(Boolean) } : {})
+      }));
+      const response = await apiRequest("/candidates/bulk-upload", {
+        method: "POST",
+        body: JSON.stringify({ candidates })
+      });
+      setBulkResult(response);
+      setResumeDrafts([]);
+      await refreshCandidateData();
+      setFeedback({
+        message: `Created ${response.created}, skipped ${response.skipped}.`,
+        type: "success"
+      });
+    } catch (error) {
+      setFeedback({ message: error.message || "Could not create candidates.", type: "error" });
+    } finally {
+      setResumeUploadBusy(false);
+    }
   };
 
   const runBulkUpload = async () => {
@@ -781,7 +898,165 @@ export default function RecruiterDashboard() {
           </SectionBlock>
         </div>
 
-        <SectionBlock title="Bulk Candidate Upload" rightSlot={<span id="candidates" className="text-xs text-slate-500">Candidate intake</span>}>
+        <SectionBlock
+          title="Add candidate"
+          rightSlot={<span id="candidates" className="text-xs text-slate-500">Manual intake</span>}
+        >
+          <p className="mb-3 text-xs text-slate-500">
+            Adds one candidate to <strong>{selectedJob ? selectedJob.title : "the selected job"}</strong>. Choose a job in
+            the AI Assistant section above.
+          </p>
+          <div className="grid gap-2 md:grid-cols-2">
+            <input
+              className="rounded border p-2 text-xs"
+              placeholder="Full name *"
+              value={candidateForm.fullName}
+              onChange={(e) => setCandidateForm({ ...candidateForm, fullName: e.target.value })}
+            />
+            <input
+              className="rounded border p-2 text-xs"
+              type="email"
+              placeholder="Email *"
+              value={candidateForm.email}
+              onChange={(e) => setCandidateForm({ ...candidateForm, email: e.target.value })}
+            />
+            <input
+              className="rounded border p-2 text-xs"
+              placeholder="Phone"
+              value={candidateForm.phone}
+              onChange={(e) => setCandidateForm({ ...candidateForm, phone: e.target.value })}
+            />
+            <input
+              className="rounded border p-2 text-xs"
+              type="number"
+              min="0"
+              placeholder="Experience (years)"
+              value={candidateForm.experienceYears}
+              onChange={(e) => setCandidateForm({ ...candidateForm, experienceYears: e.target.value })}
+            />
+            <input
+              className="rounded border p-2 text-xs md:col-span-2"
+              placeholder="Skills (comma separated)"
+              value={candidateForm.skills}
+              onChange={(e) => setCandidateForm({ ...candidateForm, skills: e.target.value })}
+            />
+          </div>
+          <button
+            disabled={!canManageAts || !selectedJobId || candidateBusy}
+            className="mt-3 rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40"
+            onClick={createCandidateManual}
+          >
+            {candidateBusy ? "Adding…" : "Add candidate"}
+          </button>
+        </SectionBlock>
+
+        <SectionBlock
+          title="Bulk resume upload"
+          rightSlot={<span className="text-xs text-slate-500">PDF / Word / TXT → candidates</span>}
+        >
+          <p className="mb-3 text-xs text-slate-500">
+            Upload up to 20 resumes at once. We extract the details for you to review before creating candidates against{" "}
+            <strong>{selectedJob ? selectedJob.title : "the selected job"}</strong>.
+          </p>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-800 ring-1 ring-slate-200">
+            <input
+              type="file"
+              multiple
+              accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+              className="hidden"
+              onChange={onResumeFilesSelected}
+              disabled={!canManageAts || !selectedJobId || resumeUploadBusy}
+            />
+            {resumeUploadBusy ? "Working…" : "Select resume files"}
+          </label>
+
+          {resumeDrafts.length ? (
+            <div className="mt-4 space-y-2">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-2 py-2">Use</th>
+                      <th className="px-2 py-2">File</th>
+                      <th className="px-2 py-2">Name</th>
+                      <th className="px-2 py-2">Email</th>
+                      <th className="px-2 py-2">Phone</th>
+                      <th className="px-2 py-2">Skills</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resumeDrafts.map((d, idx) => (
+                      <tr key={`${d.fileName}-${idx}`} className="border-t border-slate-100">
+                        <td className="px-2 py-2">
+                          <input
+                            type="checkbox"
+                            checked={d.include}
+                            disabled={Boolean(d.error)}
+                            onChange={(e) => updateDraft(idx, { include: e.target.checked })}
+                          />
+                        </td>
+                        <td className="px-2 py-2 font-mono text-[11px] text-slate-500">{d.fileName}</td>
+                        {d.error ? (
+                          <td className="px-2 py-2 text-rose-600" colSpan={4}>
+                            {d.error}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="px-2 py-2">
+                              <input
+                                className="w-28 rounded border p-1"
+                                value={d.fullName}
+                                onChange={(e) => updateDraft(idx, { fullName: e.target.value })}
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className="w-40 rounded border p-1"
+                                value={d.email}
+                                onChange={(e) => updateDraft(idx, { email: e.target.value })}
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className="w-28 rounded border p-1"
+                                value={d.phone}
+                                onChange={(e) => updateDraft(idx, { phone: e.target.value })}
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className="w-40 rounded border p-1"
+                                value={d.skills}
+                                onChange={(e) => updateDraft(idx, { skills: e.target.value })}
+                              />
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={!canManageAts || resumeUploadBusy}
+                  className="rounded bg-emerald-700 px-3 py-1 text-xs text-white disabled:opacity-40"
+                  onClick={confirmResumeDrafts}
+                >
+                  {resumeUploadBusy ? "Creating…" : "Create selected candidates"}
+                </button>
+                <button
+                  className="rounded border px-3 py-1 text-xs text-slate-600"
+                  onClick={() => setResumeDrafts([])}
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </SectionBlock>
+
+        <SectionBlock title="Bulk candidate upload (JSON)" rightSlot={<span className="text-xs text-slate-500">Advanced</span>}>
           <textarea className="h-40 w-full rounded border p-2 text-xs" value={bulkRaw} onChange={(e) => setBulkRaw(e.target.value)} />
           <div className="mt-2 flex items-center gap-2">
             <button disabled={!canManageAts} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={runBulkUpload}>

@@ -4,10 +4,18 @@ const { parseListPagination } = require("../utils/listPagination");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
 
+// Pipeline stages that an offer's lifecycle may advance a candidate into.
+const EARLY_STAGES = ["Applied", "Screening", "Interview"];
+
 const createOfferLetter = async (req, res) => {
   const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
   const candidate = await Candidate.findOne({ _id: candidateId, companyId: req.user.companyId }).lean();
   if (!candidate) return res.status(404).json({ message: "Candidate not found" });
+  if (candidate.stage === "Rejected" || candidate.stage === "Hired") {
+    return res.status(409).json({
+      message: `Cannot create an offer for a candidate in the "${candidate.stage}" stage.`
+    });
+  }
   const offer = await OfferLetter.create({
     companyId: req.user.companyId,
     candidateId,
@@ -29,6 +37,15 @@ const updateOfferStatus = async (req, res) => {
 
   current.status = req.body.status;
   await current.save();
+
+  // Keep the pipeline consistent with the offer lifecycle (TOS-004): an
+  // accepted offer advances the candidate to the Offer stage if still earlier.
+  if (req.body.status === "Accepted") {
+    await Candidate.updateOne(
+      { _id: current.candidateId, companyId: req.user.companyId, stage: { $in: EARLY_STAGES } },
+      { $set: { stage: "Offer" } }
+    );
+  }
 
   await recordAudit({
     companyId: req.user.companyId,

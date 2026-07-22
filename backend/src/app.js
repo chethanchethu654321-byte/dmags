@@ -35,6 +35,7 @@ const payrollAdvancedRoutes = require("./routes/payrollAdvancedRoutes");
 const performanceRoutes = require("./routes/performanceRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
 const platformRoutes = require("./routes/platformRoutes");
+const searchRoutes = require("./routes/searchRoutes");
 
 initSentry();
 
@@ -119,6 +120,7 @@ app.use("/api/payroll-advanced", payrollAdvancedRoutes);
 app.use("/api/performance", performanceRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/search", searchRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

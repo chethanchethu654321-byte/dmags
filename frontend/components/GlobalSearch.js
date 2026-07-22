@@ -55,57 +55,23 @@ export default function GlobalSearch({ role }) {
 
       const collected = [];
 
-      if (canHrData || isEmployee) {
-        const empRes = await safeApi("/employees?limit=50");
-        const emps = empRes?.data || [];
-        for (const row of emps) {
-          const label = row.userId?.name || row.employeeCode || "Employee";
-          const sub = [row.employeeCode, row.userId?.email, row.designation, row.department].filter(Boolean).join(" · ");
-          if (matches(label) || matches(sub)) {
-            collected.push({
-              id: `emp-${row._id}`,
-              type: "Employee",
-              label,
-              sub,
-              href: canHrData ? "/dashboard/hr#employee-directory" : "/dashboard/employee#profile"
-            });
-          }
+      // Candidates, jobs, and employees are searched server-side across the
+      // whole tenant (role-scoped by the API), not just the first 50 rows (TOS-015).
+      if (canRecruit || canHrData) {
+        const sr = await safeApi(`/search?q=${encodeURIComponent(q)}`);
+        for (const r of sr?.results || []) {
+          collected.push({
+            id: `${r.type}-${r.id}`,
+            type: r.type.charAt(0).toUpperCase() + r.type.slice(1),
+            label: r.label,
+            sub: r.sub,
+            href: r.href
+          });
         }
       }
 
       if (canRecruit) {
-        const [candRes, jobsRes, intRes] = await Promise.all([
-          safeApi("/candidates?limit=50"),
-          safeApi("/jobs?limit=50"),
-          safeApi("/interviews?limit=50")
-        ]);
-        const cands = candRes?.data || [];
-        for (const row of cands) {
-          const jobTitle = row.jobId?.title || "";
-          const sub = [row.email, row.stage, jobTitle].filter(Boolean).join(" · ");
-          if (matches(row.fullName) || matches(sub)) {
-            collected.push({
-              id: `cand-${row._id}`,
-              type: "Candidate",
-              label: row.fullName || "Candidate",
-              sub,
-              href: "/dashboard/recruiter#candidates"
-            });
-          }
-        }
-        const jobs = jobsRes?.data || [];
-        for (const row of jobs) {
-          const sub = [row.department, row.status].filter(Boolean).join(" · ");
-          if (matches(row.title) || matches(sub)) {
-            collected.push({
-              id: `job-${row._id}`,
-              type: "Job",
-              label: row.title || "Job",
-              sub: sub || "Open requisition",
-              href: "/dashboard/recruiter#jobs"
-            });
-          }
-        }
+        const intRes = await safeApi("/interviews?limit=50");
         const ints = asApiList(intRes);
         for (const row of ints) {
           const name = row.candidateId?.fullName || String(row.candidateId || "");

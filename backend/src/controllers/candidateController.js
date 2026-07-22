@@ -2,6 +2,8 @@ const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const { calculateCandidateScore } = require("../services/aiScoring");
 const { releaseCapacity } = require("../services/planLimits");
+const { extractResumeText } = require("../services/resumeExtract");
+const aiEngine = require("../services/aiEngine");
 
 const createCandidate = async (req, res) => {
   try {
@@ -105,8 +107,53 @@ const bulkUploadCandidates = async (req, res) => {
   return res.json(result);
 };
 
+/**
+ * Parses multiple uploaded resume files into candidate drafts WITHOUT writing
+ * to the DB (Observation B, step 1). The recruiter reviews/edits the drafts,
+ * then confirms via POST /api/candidates/bulk-upload. Uses the local
+ * deterministic parser so it works on every plan with no external API cost.
+ */
+const parseResumeFiles = async (req, res) => {
+  const files = Array.isArray(req.files) ? req.files : [];
+  if (!files.length) {
+    return res.status(400).json({ message: "Attach one or more resume files in the 'files' field (PDF, DOCX, TXT)" });
+  }
+
+  const drafts = [];
+  for (const file of files) {
+    try {
+      const rawText = await extractResumeText({
+        buffer: file.buffer,
+        originalName: file.originalname,
+        mimeType: file.mimetype || ""
+      });
+      if (!rawText) {
+        drafts.push({ fileName: file.originalname, error: "No text could be extracted (possibly a scanned image)." });
+        continue;
+      }
+      const parsed = aiEngine.parseResume({ rawText });
+      drafts.push({
+        fileName: file.originalname,
+        draft: {
+          fullName: parsed.fullName || "",
+          email: parsed.email || "",
+          phone: parsed.phone || "",
+          skills: parsed.skills || [],
+          summary: parsed.summary || ""
+        }
+      });
+    } catch (error) {
+      drafts.push({ fileName: file.originalname, error: error.message || "Could not read this file." });
+    }
+  }
+
+  const parsedCount = drafts.filter((d) => d.draft).length;
+  return res.json({ total: files.length, parsed: parsedCount, drafts });
+};
+
 module.exports = {
   createCandidate,
   listCandidates,
-  bulkUploadCandidates
+  bulkUploadCandidates,
+  parseResumeFiles
 };

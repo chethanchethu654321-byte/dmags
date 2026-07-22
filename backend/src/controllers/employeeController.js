@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const User = require("../models/User");
 const Employee = require("../models/Employee");
+const OfferLetter = require("../models/OfferLetter");
 const { releaseCapacity } = require("../services/planLimits");
 
 const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
@@ -76,6 +77,15 @@ const convertCandidateToEmployee = async (req, res) => {
       const candidate = await Candidate.findOne({ _id: candidateId, companyId: req.user.companyId }).session(session);
       if (!candidate) throw new Error("Candidate not found");
       if (candidate.stage === "Hired") throw new Error("Candidate already hired");
+      if (candidate.stage === "Rejected") throw new Error("Cannot convert: candidate is in the Rejected stage");
+
+      // Workflow integrity (TOS-004): a declined most-recent offer blocks conversion.
+      const latestOffer = await OfferLetter.findOne({ companyId: req.user.companyId, candidateId })
+        .sort({ updatedAt: -1 })
+        .session(session);
+      if (latestOffer && latestOffer.status === "Declined") {
+        throw new Error("Cannot convert: the candidate's most recent offer was declined");
+      }
 
       const existingEmployee = await Employee.findOne({
         companyId: req.user.companyId,
@@ -139,7 +149,7 @@ const convertCandidateToEmployee = async (req, res) => {
     return res.status(201).json(plain);
   } catch (error) {
     const message = error.message || "Failed to convert candidate";
-    const statusCode = /not found/i.test(message) ? 404 : /already|in use/i.test(message) ? 409 : 500;
+    const statusCode = /not found/i.test(message) ? 404 : /already|in use|cannot convert/i.test(message) ? 409 : 500;
     return res.status(statusCode).json({ message });
   } finally {
     await session.endSession();

@@ -20,8 +20,18 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/billing-webhooks.test.js` — Razorpay webhook signature verification and subscription state transitions
 - `backend/tests/phase2-limits-platform.test.js` — numeric plan limits, platform operator console, CSV export, resume file parsing
 - `backend/tests/phase3-security.test.js` — mass-assignment stripping, validation 400s, status state machines, atomic plan enforcement, CSRF/origin defense, email-verification gate, platform token login, resume magic-byte checks
+- `backend/tests/phase4-recruiting.test.js` — bulk resume parsing, offer→hire workflow integrity, interviewer validation, job lifecycle guard, unified search
 
 Run locally: `cd backend && npm test`
+
+## Recruiting (Phase 4)
+
+- **Add candidates three ways:** a manual form, **bulk resume upload** (drag/drop up to 20 PDF/DOCX/TXT files → parsed drafts → review → create), and the advanced JSON bulk import — all on the recruiter dashboard.
+- **Resume parsing:** `POST /api/candidates/parse-resumes` extracts + parses files into drafts without writing to the DB or consuming plan seats; uses the local deterministic parser so it works on every plan.
+- **Workflow integrity:** accepting an offer advances the candidate to the Offer stage; converting a candidate whose latest offer was **declined** is blocked; offers can't be created for rejected/hired candidates.
+- **Interview correctness:** `interviewerId` and `jobId` are validated as tenant records; conflict detection compares UTC instants.
+- **Job lifecycle:** deleting a job with candidates is blocked (`409 JOB_HAS_REFERENCES`) unless `?force=true`; a deleted job releases its plan slot.
+- **Unified search:** `GET /api/search?q=` searches candidates/jobs/employees server-side across the whole tenant (replaces the old client-side 50-row filter).
 
 ## Security (Phase 3)
 
