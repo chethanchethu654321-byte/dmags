@@ -22,8 +22,21 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase3-security.test.js` — mass-assignment stripping, validation 400s, status state machines, atomic plan enforcement, CSRF/origin defense, email-verification gate, platform token login, resume magic-byte checks
 - `backend/tests/phase4-recruiting.test.js` — bulk resume parsing, offer→hire workflow integrity, interviewer validation, job lifecycle guard, unified search
 - `backend/tests/phase5-hr-lifecycle.test.js` — offboarding, working-day leave engine, document vault, offer PDF, onboarding checklist, bulk attendance, org chart
+- `backend/tests/statutory-payroll.unit.test.js` — statutory calculation engine (PF/ESI/PT/TDS), hand-verified against FY2025-26 rules
+- `backend/tests/phase6-statutory-payroll.test.js` — policy config, statutory run, pay-cycle lock, payslip PDF, statutory registers
 
 Run locally: `cd backend && npm test`
+
+## Statutory payroll — India (Phase 6)
+
+> ⚠️ **Compliance disclaimer.** The statutory engine ships with configurable **FY 2025-26 India defaults** (PF/EPS/EDLI, ESI, Professional Tax, TDS). These are **not tax or legal advice**. Rates, ceilings, and Professional Tax slabs change and vary by state; **TDS is a provisional monthly estimate**, not a final computation. A qualified payroll professional / Chartered Accountant must validate the configuration and outputs before real salaries or statutory filings rely on them. Every rate is overridable per company via the policy endpoint.
+
+- **Calculation engine:** `src/services/statutoryPayroll.js` (pure, unit-tested) computes PF (employee/employer with EPS/EPF split, EDLI, admin), ESI (with the ₹21,000 gross ceiling), Professional Tax (configurable slabs), and provisional TDS (new-regime slabs, ₹75,000 standard deduction, §87A rebate, 4% cess), returning net pay and full employer cost.
+- **Policy config:** `GET/PUT /api/payroll/statutory/policy` (behind the `payrollAdvanced` plan feature).
+- **Run:** `POST /api/payroll/statutory/run` with an explicit monthly `structure` or a `monthlyCtc` (derived via a configurable Basic/HRA split); stores a `Payslip` snapshot.
+- **Finalize / lock:** `POST /api/payroll/statutory/payslips/:id/finalize` freezes the pay cycle.
+- **Payslip PDF:** `GET /api/payroll/statutory/payslips/:id/pdf`.
+- **Statutory registers:** `GET /api/payroll/statutory/registers/{pf|esi|pt|tds}?month=YYYY-MM` (CSV).
 
 ## HR lifecycle (Phase 5)
 

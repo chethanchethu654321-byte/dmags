@@ -38,6 +38,7 @@ const platformRoutes = require("./routes/platformRoutes");
 const searchRoutes = require("./routes/searchRoutes");
 const documentRoutes = require("./routes/documentRoutes");
 const onboardingRoutes = require("./routes/onboardingRoutes");
+const statutoryPayrollRoutes = require("./routes/statutoryPayrollRoutes");
 
 initSentry();
 
@@ -125,6 +126,7 @@ app.use("/api/platform", platformRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/onboarding", onboardingRoutes);
+app.use("/api/payroll/statutory", statutoryPayrollRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

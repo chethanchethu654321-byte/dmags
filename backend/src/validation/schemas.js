@@ -181,6 +181,48 @@ const payrollRun = z.object({
   bonus: nonNegativeNumber.optional()
 });
 
+// ---- Statutory payroll ----
+const salaryStructure = z
+  .object({
+    basic: z.coerce.number().min(0).optional(),
+    hra: z.coerce.number().min(0).optional(),
+    da: z.coerce.number().min(0).optional(),
+    specialAllowance: z.coerce.number().min(0).optional(),
+    otherAllowances: z.coerce.number().min(0).optional()
+  })
+  .optional();
+const statutoryRun = z
+  .object({
+    employeeId: objectId,
+    month: yearMonth,
+    structure: salaryStructure,
+    monthlyCtc: z.coerce.number().min(0).optional(),
+    tdsInputs: z
+      .object({
+        annualOtherIncome: z.coerce.number().min(0).optional(),
+        annualDeductions: z.coerce.number().min(0).optional()
+      })
+      .optional()
+  })
+  .refine((v) => v.structure || v.monthlyCtc != null, {
+    message: "Provide either a salary structure or monthlyCtc"
+  });
+// Policy blobs are admin-only config; the engine reads specific numeric fields
+// with coercion, so a permissive shape is acceptable here.
+const payrollPolicyUpdate = z.object({
+  country: z.string().trim().max(4).optional(),
+  pf: z.record(z.any()).optional(),
+  esi: z.record(z.any()).optional(),
+  professionalTax: z.record(z.any()).optional(),
+  tds: z.record(z.any()).optional(),
+  derivation: z
+    .object({
+      basicPercent: z.coerce.number().min(1).max(100).optional(),
+      hraPercentOfBasic: z.coerce.number().min(0).max(100).optional()
+    })
+    .optional()
+});
+
 // ---- Company / Users ----
 const USER_ROLES = ["Admin", "HR", "Recruiter", "Employee"];
 const companyUserCreate = z.object({
@@ -311,6 +353,8 @@ module.exports = {
   holidayCreate,
   shiftAssign,
   payrollRun,
+  statutoryRun,
+  payrollPolicyUpdate,
   companyUserCreate,
   companyProfileUpdate,
   adminResetPassword,
