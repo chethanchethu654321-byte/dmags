@@ -11,6 +11,7 @@ const {
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
 const requireFeature = require("../middlewares/requireFeature");
+const { aiLimiter } = require("../middlewares/configureSecurity");
 
 // Resumes parse in memory; 5 MB covers virtually every real resume file.
 const resumeUpload = multer({
@@ -20,6 +21,7 @@ const resumeUpload = multer({
 
 const router = express.Router();
 router.use(auth);
+router.use(aiLimiter);
 router.use(requireFeature("ai"));
 
 router.post("/resume-parse", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(parseResumeController));

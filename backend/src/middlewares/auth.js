@@ -18,6 +18,7 @@ const auth = async (req, res, next) => {
     if (!user) {
       return res.status(401).json({ message: "User not found" });
     }
+    const emailVerified = Boolean(user.emailVerifiedAt);
 
     if (decoded.companyId && String(user.companyId) !== String(decoded.companyId)) {
       return res.status(401).json({ message: "Token tenant mismatch" });
@@ -36,7 +37,8 @@ const auth = async (req, res, next) => {
     req.user = {
       userId: user._id.toString(),
       role: user.role,
-      companyId: user.companyId.toString()
+      companyId: user.companyId.toString(),
+      emailVerified
     };
     req.userDetail = { name: user.name, email: user.email };
     req.tenantCompany = company;

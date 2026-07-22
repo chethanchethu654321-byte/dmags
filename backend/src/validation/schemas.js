@@ -1,0 +1,291 @@
+const { z } = require("zod");
+const {
+  objectId,
+  optionalObjectId,
+  email,
+  phone,
+  isoDateString,
+  yearMonth,
+  nonNegativeNumber,
+  shortText,
+  longText
+} = require("./common");
+
+/**
+ * Per-endpoint input schemas. Each .object() strips keys it does not list, so
+ * system/computed fields (companyId, _id, stage, aiScore, status where the
+ * server owns it, timestamps) can never be client-set — this is the mass
+ * assignment defense (TOS-001). Status transitions are validated in the
+ * controllers' state machines (TOS-010).
+ */
+
+// ---- Jobs ----
+const JOB_STATUS = ["Open", "Closed", "Paused"];
+const jobCreate = z.object({
+  title: shortText(160),
+  description: longText(20000),
+  department: z.string().trim().max(120).optional(),
+  status: z.enum(JOB_STATUS).optional(),
+  assignedTo: optionalObjectId
+});
+const jobUpdate = z.object({
+  title: shortText(160).optional(),
+  description: longText(20000).optional(),
+  department: z.string().trim().max(120).optional(),
+  status: z.enum(JOB_STATUS).optional(),
+  assignedTo: optionalObjectId
+});
+
+// ---- Candidates ---- (stage & aiScore intentionally excluded: server owns them)
+const candidateFields = {
+  jobId: objectId,
+  fullName: shortText(160),
+  email,
+  phone: phone.optional(),
+  skills: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+  experienceYears: z.coerce.number().min(0).max(80).optional()
+};
+const candidateCreate = z.object(candidateFields);
+const candidateBulk = z.object({
+  candidates: z.array(z.object(candidateFields)).min(1).max(1000)
+});
+
+// ---- Pipeline ----
+const PIPELINE_STAGES = ["Applied", "Screening", "Interview", "Offer", "Hired", "Rejected"];
+const pipelineMove = z.object({
+  candidateId: objectId,
+  toStage: z.enum(PIPELINE_STAGES),
+  note: z.string().trim().max(2000).optional()
+});
+
+// ---- Interviews ----
+const INTERVIEW_MODES = ["In-Person", "Virtual", "Phone"];
+const INTERVIEW_STATUS = ["Scheduled", "Completed", "Cancelled"];
+const interviewCreate = z.object({
+  candidateId: objectId,
+  jobId: objectId,
+  interviewerId: objectId,
+  scheduledAt: isoDateString,
+  durationMinutes: z.coerce.number().int().min(15).max(480).optional(),
+  timezone: z.string().trim().max(64).optional(),
+  mode: z.enum(INTERVIEW_MODES).optional(),
+  meetingLink: z.string().trim().url().max(2000).optional(),
+  aiQuestions: z.array(z.string().trim().max(1000)).max(50).optional()
+});
+const interviewStatusUpdate = z.object({
+  status: z.enum(INTERVIEW_STATUS),
+  notes: z.string().trim().max(5000).optional()
+});
+
+// ---- Offers ----
+const OFFER_STATUS = ["Draft", "Sent", "Accepted", "Declined"];
+const offerCreate = z.object({
+  candidateId: objectId,
+  offeredRole: shortText(160),
+  ctc: nonNegativeNumber,
+  joiningDate: isoDateString,
+  content: longText(50000)
+});
+const offerStatusUpdate = z.object({
+  status: z.enum(OFFER_STATUS)
+});
+
+// ---- Reimbursements ----
+const REIMBURSEMENT_STATUS = ["Pending", "Approved", "Rejected", "Paid"];
+const reimbursementCreate = z.object({
+  employeeId: optionalObjectId,
+  title: shortText(200),
+  amount: nonNegativeNumber,
+  expenseDate: isoDateString,
+  receiptUrl: z.string().trim().url().max(2000).optional()
+});
+const reimbursementStatusUpdate = z.object({
+  status: z.enum(REIMBURSEMENT_STATUS),
+  remarks: z.string().trim().max(2000).optional()
+});
+
+// ---- Leaves ----
+const LEAVE_TYPES = ["Annual", "Sick", "Casual"];
+const LEAVE_STATUS = ["Approved", "Rejected"]; // Pending is the create default
+const leaveCreate = z.object({
+  employeeId: objectId,
+  fromDate: isoDateString,
+  toDate: isoDateString,
+  leaveType: z.enum(LEAVE_TYPES).optional(),
+  reason: shortText(2000)
+});
+const leaveStatusUpdate = z.object({
+  status: z.enum(LEAVE_STATUS)
+});
+
+// ---- Attendance ----
+const ATTENDANCE_STATUS = ["Present", "Absent", "WFH", "Leave"];
+const timeString = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "must be HH:mm");
+const attendanceMark = z.object({
+  employeeId: objectId,
+  date: isoDateString,
+  status: z.enum(ATTENDANCE_STATUS).optional(),
+  checkIn: timeString.optional(),
+  checkOut: timeString.optional()
+});
+
+// ---- Holidays ----
+const holidayCreate = z.object({
+  name: shortText(160),
+  date: isoDateString
+});
+
+// ---- Shifts ----
+const shiftAssign = z.object({
+  employeeId: objectId,
+  shiftDate: isoDateString,
+  shiftType: z.string().trim().max(60).optional(),
+  startTime: timeString.optional(),
+  endTime: timeString.optional(),
+  notes: z.string().trim().max(1000).optional()
+});
+
+// ---- Payroll ----
+const payrollRun = z.object({
+  employeeId: objectId,
+  month: yearMonth,
+  baseSalary: nonNegativeNumber,
+  deductions: nonNegativeNumber.optional(),
+  bonus: nonNegativeNumber.optional()
+});
+
+// ---- Company / Users ----
+const USER_ROLES = ["Admin", "HR", "Recruiter", "Employee"];
+const companyUserCreate = z.object({
+  name: shortText(160),
+  email,
+  password: z.string().min(12).max(200),
+  role: z.enum(USER_ROLES)
+});
+const companyProfileUpdate = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  billingEmail: email.optional(),
+  whatsappBusinessNumber: z.string().trim().max(30).optional(),
+  notificationSettings: z
+    .object({
+      emailDigest: z.boolean().optional(),
+      whatsappAlerts: z.boolean().optional()
+    })
+    .optional()
+});
+const adminResetPassword = z.object({
+  newPassword: z.string().min(12).max(200).optional()
+});
+
+// ---- Employees ----
+const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
+const staffingMeta = z
+  .object({
+    clientCompany: z.string().trim().max(200).optional(),
+    vendorCompany: z.string().trim().max(200).optional(),
+    deploymentStatus: z.string().trim().max(80).optional(),
+    contractStart: z.string().trim().max(40).optional(),
+    contractEnd: z.string().trim().max(40).optional(),
+    billingRate: z.coerce.number().min(0).optional(),
+    payoutSalary: z.coerce.number().min(0).optional(),
+    marginNote: z.string().trim().max(500).optional(),
+    workLocation: z.string().trim().max(200).optional(),
+    reportingContact: z.string().trim().max(200).optional()
+  })
+  .optional();
+const employeeConvert = z.object({
+  candidateId: objectId,
+  employeeCode: shortText(60),
+  designation: z.string().trim().max(120).optional(),
+  department: z.string().trim().max(120).optional(),
+  joinDate: isoDateString,
+  salary: z.coerce.number().min(0).optional(),
+  email: email.optional(),
+  password: z.string().min(12).max(200).optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES).optional(),
+  staffingMeta
+});
+const employeeManualFields = {
+  fullName: shortText(160),
+  email,
+  password: z.string().min(12).max(200).optional(),
+  employeeCode: shortText(60),
+  designation: z.string().trim().max(120).optional(),
+  department: z.string().trim().max(120).optional(),
+  joinDate: isoDateString,
+  salary: z.coerce.number().min(0).optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES).optional(),
+  staffingMeta
+};
+const employeeManualCreate = z.object(employeeManualFields);
+const employeeBulk = z.object({
+  employees: z.array(z.object(employeeManualFields)).min(1).max(1000)
+});
+
+// ---- Performance ----
+const okrCreate = z.object({
+  employeeId: objectId,
+  objective: shortText(300),
+  keyResults: z.array(z.string().trim().max(500)).max(20).optional(),
+  quarter: z.string().trim().max(20).optional(),
+  progress: z.coerce.number().min(0).max(100).optional()
+});
+const appraisalCycleCreate = z.object({
+  name: shortText(160),
+  startDate: isoDateString,
+  endDate: isoDateString,
+  status: z.enum(["Active", "Closed"]).optional()
+});
+const ratingCreate = z.object({
+  cycleId: objectId,
+  employeeId: objectId,
+  score: z.coerce.number().min(0).max(10),
+  feedback: z.string().trim().max(5000).optional()
+});
+
+// ---- Integrations ----
+const integrationsUpdate = z.object({
+  notificationSettings: z
+    .object({
+      emailDigest: z.boolean().optional(),
+      whatsappAlerts: z.boolean().optional()
+    })
+    .optional(),
+  whatsappBusinessNumber: z.string().trim().max(30).optional()
+});
+
+module.exports = {
+  jobCreate,
+  jobUpdate,
+  candidateCreate,
+  candidateBulk,
+  pipelineMove,
+  interviewCreate,
+  interviewStatusUpdate,
+  offerCreate,
+  offerStatusUpdate,
+  reimbursementCreate,
+  reimbursementStatusUpdate,
+  leaveCreate,
+  leaveStatusUpdate,
+  attendanceMark,
+  holidayCreate,
+  shiftAssign,
+  payrollRun,
+  companyUserCreate,
+  companyProfileUpdate,
+  adminResetPassword,
+  employeeConvert,
+  employeeManualCreate,
+  employeeBulk,
+  okrCreate,
+  appraisalCycleCreate,
+  ratingCreate,
+  integrationsUpdate,
+  // exported enums reused by controller state machines
+  OFFER_STATUS,
+  REIMBURSEMENT_STATUS
+};

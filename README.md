@@ -19,8 +19,20 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/payroll-leave.test.js` — payroll math, input validation, leave balance lifecycle
 - `backend/tests/billing-webhooks.test.js` — Razorpay webhook signature verification and subscription state transitions
 - `backend/tests/phase2-limits-platform.test.js` — numeric plan limits, platform operator console, CSV export, resume file parsing
+- `backend/tests/phase3-security.test.js` — mass-assignment stripping, validation 400s, status state machines, atomic plan enforcement, CSRF/origin defense, email-verification gate, platform token login, resume magic-byte checks
 
 Run locally: `cd backend && npm test`
+
+## Security (Phase 3)
+
+- **Input validation:** every mutation route validates its body with a Zod schema (`src/validation/`); unknown keys are stripped, so clients cannot set system/computed fields (mass-assignment defense). Bad input returns `400` with field errors, never `500`.
+- **CSRF/origin:** cookie-authenticated mutations require an allowlisted `Origin`/`Referer` when `CORS_ORIGINS` is set (`src/middlewares/verifyOrigin.js`). Pure Bearer requests (no cookie) are exempt.
+- **Status state machines:** offer/reimbursement/leave transitions are enforced (`src/services/statusTransitions.js`); illegal moves return `409`.
+- **Atomic plan limits:** seat/job/candidate caps use an atomic reserve-and-release counter (`company.usage`), closing the concurrency race; billing still displays live counts.
+- **Rate limiting:** per-tenant limiters on AI endpoints (`RATE_LIMIT_AI_PER_USER`) and all writes (`RATE_LIMIT_WRITE_PER_USER`).
+- **Email verification:** set `REQUIRE_EMAIL_VERIFICATION=1` to gate checkout, user creation, and export behind a verified email.
+- **Platform console auth:** the master key is exchanged once at `POST /api/platform/login` for a short-lived token; the browser never stores the key.
+- **Audit trail:** offer/reimbursement/leave status changes and payroll runs are recorded in the audit log.
 
 ## Operations
 

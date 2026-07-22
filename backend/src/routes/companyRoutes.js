@@ -12,15 +12,36 @@ const requirePermission = require("../middlewares/requirePermission");
 const enforcePlanLimit = require("../middlewares/enforcePlanLimit");
 const { exportEntityCsv } = require("../controllers/exportController");
 const { sensitiveOpLimiter } = require("../middlewares/configureSecurity");
+const validate = require("../middlewares/validate");
+const requireVerifiedEmail = require("../middlewares/requireVerifiedEmail");
+const { companyUserCreate, companyProfileUpdate, adminResetPassword } = require("../validation/schemas");
 
 const router = express.Router();
 
 router.use(auth);
 router.get("/profile", asyncHandler(getCompanyProfile));
-router.patch("/profile", requireRoles("Admin"), requirePermission("company.settings"), asyncHandler(updateCompanyProfile));
+router.patch(
+  "/profile",
+  requireRoles("Admin"),
+  requirePermission("company.settings"),
+  validate({ body: companyProfileUpdate }),
+  asyncHandler(updateCompanyProfile)
+);
 router.post("/onboarding/complete", requireRoles("Admin"), asyncHandler(completeOnboarding));
-router.post("/users", requireRoles("Admin"), enforcePlanLimit("users"), asyncHandler(createUserInTenant));
-router.post("/users/:userId/reset-password", requireRoles("Admin"), asyncHandler(adminResetUserPassword));
-router.get("/export/:entity", requireRoles("Admin"), sensitiveOpLimiter, asyncHandler(exportEntityCsv));
+router.post(
+  "/users",
+  requireRoles("Admin"),
+  requireVerifiedEmail,
+  validate({ body: companyUserCreate }),
+  enforcePlanLimit("users"),
+  asyncHandler(createUserInTenant)
+);
+router.post(
+  "/users/:userId/reset-password",
+  requireRoles("Admin"),
+  validate({ body: adminResetPassword }),
+  asyncHandler(adminResetUserPassword)
+);
+router.get("/export/:entity", requireRoles("Admin"), requireVerifiedEmail, sensitiveOpLimiter, asyncHandler(exportEntityCsv));
 
 module.exports = router;

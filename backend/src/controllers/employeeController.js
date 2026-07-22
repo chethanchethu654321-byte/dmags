@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const User = require("../models/User");
 const Employee = require("../models/Employee");
+const { releaseCapacity } = require("../services/planLimits");
 
 const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
 
@@ -333,6 +334,12 @@ const bulkCreateEmployees = async (req, res) => {
     } finally {
       await session.endSession();
     }
+  }
+
+  // Release seats reserved for skipped rows; keeps the atomic counter aligned (TOS-003).
+  if (req.planReservation && req.planReservation.enforced) {
+    const unused = req.planReservation.amount - result.created;
+    if (unused > 0) await releaseCapacity(req.user.companyId, "users", unused);
   }
 
   return res.json(result);

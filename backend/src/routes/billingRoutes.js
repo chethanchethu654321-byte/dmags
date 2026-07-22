@@ -12,6 +12,7 @@ const {
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
 const requirePermission = require("../middlewares/requirePermission");
+const requireVerifiedEmail = require("../middlewares/requireVerifiedEmail");
 const { sensitiveOpLimiter } = require("../middlewares/configureSecurity");
 
 const router = express.Router();
@@ -25,6 +26,7 @@ router.post(
   "/checkout/stripe",
   requireRoles("Admin"),
   requirePermission("billing.manage"),
+  requireVerifiedEmail,
   sensitiveOpLimiter,
   asyncHandler(createStripeCheckout)
 );
@@ -39,6 +41,7 @@ router.post(
   "/checkout/razorpay",
   requireRoles("Admin"),
   requirePermission("billing.manage"),
+  requireVerifiedEmail,
   sensitiveOpLimiter,
   asyncHandler(createRazorpaySubscription)
 );

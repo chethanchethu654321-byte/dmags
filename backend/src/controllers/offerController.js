@@ -1,6 +1,8 @@
 const OfferLetter = require("../models/OfferLetter");
 const Candidate = require("../models/Candidate");
 const { parseListPagination } = require("../utils/listPagination");
+const { checkTransition } = require("../services/statusTransitions");
+const { recordAudit } = require("../services/auditService");
 
 const createOfferLetter = async (req, res) => {
   const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
@@ -19,13 +21,25 @@ const createOfferLetter = async (req, res) => {
 };
 
 const updateOfferStatus = async (req, res) => {
-  const offer = await OfferLetter.findOneAndUpdate(
-    { _id: req.params.id, companyId: req.user.companyId },
-    { status: req.body.status },
-    { new: true }
-  );
-  if (!offer) return res.status(404).json({ message: "Offer letter not found" });
-  return res.json(offer);
+  const current = await OfferLetter.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!current) return res.status(404).json({ message: "Offer letter not found" });
+
+  const transitionError = checkTransition("offer", current.status, req.body.status);
+  if (transitionError) return res.status(409).json({ message: transitionError });
+
+  current.status = req.body.status;
+  await current.save();
+
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "offer.status_changed",
+    resourceType: "OfferLetter",
+    resourceId: current._id,
+    metadata: { to: req.body.status },
+    req
+  });
+  return res.json(current);
 };
 
 const listOffers = async (req, res) => {

@@ -3,6 +3,8 @@ const Employee = require("../models/Employee");
 const LeaveBalance = require("../models/LeaveBalance");
 const { notifyNewLeaveRequest, notifyLeaveApplicant } = require("../services/notificationEvents");
 const { findEmployeeForUser } = require("../services/accessScope");
+const { checkTransition } = require("../services/statusTransitions");
+const { recordAudit } = require("../services/auditService");
 
 const calculateLeaveDays = (fromDate, toDate) => {
   const from = new Date(fromDate);
@@ -53,6 +55,9 @@ const updateLeaveStatus = async (req, res) => {
   const leaveRecord = await Leave.findOne({ _id: req.params.id, companyId: req.user.companyId });
   if (!leaveRecord) return res.status(404).json({ message: "Leave not found" });
 
+  const transitionError = checkTransition("leave", leaveRecord.status, status);
+  if (transitionError) return res.status(409).json({ message: transitionError });
+
   if (status === "Approved" && leaveRecord.status !== "Approved") {
     const year = new Date(leaveRecord.fromDate).getUTCFullYear();
     const balance = await LeaveBalance.findOneAndUpdate(
@@ -95,6 +100,15 @@ const updateLeaveStatus = async (req, res) => {
     { new: true }
   );
   void notifyLeaveApplicant({ leave, status, companyId: req.user.companyId });
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "leave.status_changed",
+    resourceType: "Leave",
+    resourceId: leave._id,
+    metadata: { to: status, days: leave.days },
+    req
+  });
   return res.json(leave);
 };
 

@@ -2,6 +2,8 @@ const Reimbursement = require("../models/Reimbursement");
 const Employee = require("../models/Employee");
 const { findEmployeeForUser } = require("../services/accessScope");
 const { parseListPagination } = require("../utils/listPagination");
+const { checkTransition } = require("../services/statusTransitions");
+const { recordAudit } = require("../services/auditService");
 
 const createReimbursement = async (req, res) => {
   let { employeeId } = req.body;
@@ -23,13 +25,26 @@ const createReimbursement = async (req, res) => {
 };
 
 const updateReimbursementStatus = async (req, res) => {
-  const reimbursement = await Reimbursement.findOneAndUpdate(
-    { _id: req.params.id, companyId: req.user.companyId },
-    { status: req.body.status, remarks: req.body.remarks },
-    { new: true }
-  );
-  if (!reimbursement) return res.status(404).json({ message: "Reimbursement not found" });
-  return res.json(reimbursement);
+  const current = await Reimbursement.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!current) return res.status(404).json({ message: "Reimbursement not found" });
+
+  const transitionError = checkTransition("reimbursement", current.status, req.body.status);
+  if (transitionError) return res.status(409).json({ message: transitionError });
+
+  current.status = req.body.status;
+  if (req.body.remarks !== undefined) current.remarks = req.body.remarks;
+  await current.save();
+
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "reimbursement.status_changed",
+    resourceType: "Reimbursement",
+    resourceId: current._id,
+    metadata: { to: req.body.status, amount: current.amount },
+    req
+  });
+  return res.json(current);
 };
 
 const listReimbursements = async (req, res) => {

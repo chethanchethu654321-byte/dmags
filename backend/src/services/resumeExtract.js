@@ -13,6 +13,14 @@ const badRequest = (message) => {
   return err;
 };
 
+// Magic-byte signatures. A spoofed extension/MIME cannot route a foreign binary
+// into a parser it doesn't match (TOS-022).
+const looksLikePdf = (buf) => buf.length > 4 && buf.toString("latin1", 0, 5) === "%PDF-";
+// DOCX is a ZIP container: local file header "PK\x03\x04".
+const looksLikeZip = (buf) => buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+// Reject binary content masquerading as text (NUL byte in the first chunk).
+const looksBinary = (buf) => buf.subarray(0, 8000).includes(0x00);
+
 const extractResumeText = async ({ buffer, originalName = "", mimeType = "" }) => {
   if (!buffer || !buffer.length) {
     throw badRequest("Empty file upload");
@@ -20,6 +28,9 @@ const extractResumeText = async ({ buffer, originalName = "", mimeType = "" }) =
   const ext = path.extname(String(originalName)).toLowerCase();
 
   if (ext === ".pdf" || mimeType === "application/pdf") {
+    if (!looksLikePdf(buffer)) {
+      throw badRequest("File does not appear to be a valid PDF.");
+    }
     // pdf-parse v2 exposes a class-based API (new PDFParse(...).getText()),
     // unlike the v1 callable default export.
     const { PDFParse } = require("pdf-parse");
@@ -43,6 +54,9 @@ const extractResumeText = async ({ buffer, originalName = "", mimeType = "" }) =
     ext === ".docx" ||
     mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   ) {
+    if (!looksLikeZip(buffer)) {
+      throw badRequest("File does not appear to be a valid Word (.docx) document.");
+    }
     const mammoth = require("mammoth");
     try {
       const result = await mammoth.extractRawText({ buffer });
@@ -53,6 +67,9 @@ const extractResumeText = async ({ buffer, originalName = "", mimeType = "" }) =
   }
 
   if (ext === ".txt" || mimeType.startsWith("text/")) {
+    if (looksBinary(buffer)) {
+      throw badRequest("File does not appear to be plain text.");
+    }
     return buffer.toString("utf8").trim();
   }
 

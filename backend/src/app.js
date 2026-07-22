@@ -4,8 +4,9 @@ const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
 const mongoose = require("mongoose");
 const { logger, initSentry, captureException } = require("./config/observability");
-const { getCorsOptions, helmetMiddleware } = require("./middlewares/configureSecurity");
+const { getCorsOptions, helmetMiddleware, writeLimiter } = require("./middlewares/configureSecurity");
 const optionalJwt = require("./middlewares/optionalJwt");
+const verifyOrigin = require("./middlewares/verifyOrigin");
 const activityLogger = require("./middlewares/activityLogger");
 const asyncHandler = require("./middlewares/asyncHandler");
 const { handleStripeWebhook } = require("./controllers/stripeWebhookController");
@@ -89,6 +90,12 @@ app.get("/health", (req, res) => {
   });
 });
 
+// CSRF/origin defense on all mutating API routes (after webhook mounts above,
+// which are external POSTs that carry no cookie).
+app.use("/api", verifyOrigin);
+// Coarse per-client write throttle (DoS backstop) on all mutating API traffic.
+app.use("/api", writeLimiter);
+
 app.use("/api/auth", authRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/audit", auditRoutes);
@@ -120,6 +127,20 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   if (err.name === "CastError") {
     return res.status(400).json({ message: "Invalid identifier format" });
+  }
+  // Mongoose schema validation and any stray Zod error → 400 with field detail,
+  // instead of a misleading 500 (TOS-009).
+  if (err.name === "ValidationError" && err.errors) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: Object.values(err.errors).map((e) => ({ path: e.path, message: e.message }))
+    });
+  }
+  if (err.name === "ZodError" && Array.isArray(err.issues)) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: err.issues.map((i) => ({ path: i.path.join("."), message: i.message }))
+    });
   }
   if (err.name === "MulterError") {
     const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;

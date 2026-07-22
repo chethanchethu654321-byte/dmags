@@ -1,6 +1,7 @@
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const { calculateCandidateScore } = require("../services/aiScoring");
+const { releaseCapacity } = require("../services/planLimits");
 
 const createCandidate = async (req, res) => {
   try {
@@ -94,6 +95,12 @@ const bulkUploadCandidates = async (req, res) => {
       result.skipped += 1;
       result.errors.push({ row, reason: error.message });
     }
+  }
+  // Release capacity reserved for rows that were skipped (duplicates/errors),
+  // so the atomic counter stays aligned with records actually created.
+  if (req.planReservation && req.planReservation.enforced) {
+    const unused = req.planReservation.amount - result.created;
+    if (unused > 0) await releaseCapacity(req.user.companyId, "candidates", unused);
   }
   return res.json(result);
 };

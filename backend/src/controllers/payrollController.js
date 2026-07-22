@@ -3,6 +3,7 @@ const Payroll = require("../models/Payroll");
 const Employee = require("../models/Employee");
 const PayrollComponent = require("../models/PayrollComponent");
 const Bonus = require("../models/Bonus");
+const { recordAudit } = require("../services/auditService");
 
 const runPayroll = async (req, res) => {
   const { employeeId, month, baseSalary, deductions = 0, bonus = 0 } = req.body;
@@ -75,6 +76,15 @@ const runPayroll = async (req, res) => {
     },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "payroll.run",
+    resourceType: "Payroll",
+    resourceId: payroll._id,
+    metadata: { employeeId, month, netPay },
+    req
+  });
   return res.json(payroll);
 };
 
@@ -85,6 +95,15 @@ const markPayrollPaid = async (req, res) => {
     { new: true }
   );
   if (!payroll) return res.status(404).json({ message: "Payroll record not found" });
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "payroll.marked_paid",
+    resourceType: "Payroll",
+    resourceId: payroll._id,
+    metadata: { month: payroll.month, netPay: payroll.netPay },
+    req
+  });
   return res.json(payroll);
 };
 

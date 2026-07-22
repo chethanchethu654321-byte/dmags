@@ -8,6 +8,8 @@ const {
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
 const enforcePlanLimit = require("../middlewares/enforcePlanLimit");
+const validate = require("../middlewares/validate");
+const { employeeConvert, employeeManualCreate, employeeBulk } = require("../validation/schemas");
 
 const router = express.Router();
 
@@ -17,10 +19,23 @@ router.get("/", asyncHandler(listEmployees));
 router.post(
   "/bulk",
   requireRoles("Admin", "HR"),
+  validate({ body: employeeBulk }),
   enforcePlanLimit("users", (req) => (Array.isArray(req.body.employees) ? req.body.employees.length : 1)),
   asyncHandler(bulkCreateEmployees)
 );
-router.post("/convert", requireRoles("Admin", "HR"), enforcePlanLimit("users"), asyncHandler(convertCandidateToEmployee));
-router.post("/", requireRoles("Admin", "HR"), enforcePlanLimit("users"), asyncHandler(createEmployeeManual));
+router.post(
+  "/convert",
+  requireRoles("Admin", "HR"),
+  validate({ body: employeeConvert }),
+  enforcePlanLimit("users"),
+  asyncHandler(convertCandidateToEmployee)
+);
+router.post(
+  "/",
+  requireRoles("Admin", "HR"),
+  validate({ body: employeeManualCreate }),
+  enforcePlanLimit("users"),
+  asyncHandler(createEmployeeManual)
+);
 
 module.exports = router;

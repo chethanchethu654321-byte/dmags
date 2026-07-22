@@ -5,12 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
 /**
- * Internal operator console (not for tenant users). Requires the
- * PLATFORM_ADMIN_KEY configured on the API server. The key stays in
- * sessionStorage only — closing the tab forgets it.
+ * Internal operator console (not for tenant users). The master key is sent ONCE
+ * to /platform/login and exchanged for a short-lived token held in memory only
+ * (never localStorage/sessionStorage) — TOS-024. Reloading requires re-login.
  */
 export default function PlatformPage() {
-  const [adminKey, setAdminKey] = useState("");
+  const [token, setToken] = useState(""); // in-memory only
   const [keyInput, setKeyInput] = useState("");
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -18,12 +18,8 @@ export default function PlatformPage() {
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [authError, setAuthError] = useState("");
   const limit = 25;
-
-  useEffect(() => {
-    const stored = sessionStorage.getItem("platformAdminKey") || "";
-    if (stored) setAdminKey(stored);
-  }, []);
 
   const call = useCallback(
     async (path, options = {}) => {
@@ -31,7 +27,7 @@ export default function PlatformPage() {
         ...options,
         headers: {
           "Content-Type": "application/json",
-          "x-platform-admin-key": adminKey,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(options.headers || {})
         }
       });
@@ -39,11 +35,11 @@ export default function PlatformPage() {
       if (!response.ok) throw new Error(data.message || "Request failed");
       return data;
     },
-    [adminKey]
+    [token]
   );
 
   const load = useCallback(async () => {
-    if (!adminKey) return;
+    if (!token) return;
     setError("");
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -53,24 +49,34 @@ export default function PlatformPage() {
       setTotal(data.total || 0);
     } catch (e) {
       setError(e.message);
-      if (/invalid platform admin key/i.test(e.message)) {
-        sessionStorage.removeItem("platformAdminKey");
-        setAdminKey("");
+      if (/expired|invalid/i.test(e.message)) {
+        setToken(""); // force re-login when the short-lived token lapses
       }
     }
-  }, [adminKey, call, page, q]);
+  }, [token, call, page, q]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const submitKey = (e) => {
+  const submitKey = async (e) => {
     e.preventDefault();
     const value = keyInput.trim();
     if (!value) return;
-    sessionStorage.setItem("platformAdminKey", value);
-    setAdminKey(value);
-    setKeyInput("");
+    setAuthError("");
+    try {
+      const response = await fetch(`${API_URL}/platform/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: value })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Login failed");
+      setToken(data.token);
+      setKeyInput("");
+    } catch (err) {
+      setAuthError(err.message);
+    }
   };
 
   const toggleActive = async (tenant) => {
@@ -107,17 +113,19 @@ export default function PlatformPage() {
     }
   };
 
-  if (!adminKey) {
+  if (!token) {
     return (
       <div className="min-h-screen bg-slate-950 px-4 py-16">
         <div className="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8">
           <h1 className="text-xl font-bold text-white">TalentOS platform console</h1>
           <p className="mt-2 text-sm text-slate-400">
-            Internal operator area. Enter the platform admin key configured on the API server.
+            Internal operator area. Enter the platform admin key configured on the API server. It is exchanged for a
+            short-lived session and never stored in your browser.
           </p>
           <form onSubmit={submitKey} className="mt-6 space-y-4">
             <input
               type="password"
+              autoComplete="off"
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
               placeholder="Platform admin key"
               value={keyInput}
@@ -130,7 +138,7 @@ export default function PlatformPage() {
               Enter console
             </button>
           </form>
-          {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
+          {authError ? <p className="mt-4 text-sm text-red-400">{authError}</p> : null}
         </div>
       </div>
     );
@@ -159,10 +167,7 @@ export default function PlatformPage() {
             <button
               type="button"
               className="text-sm font-semibold text-slate-400 hover:text-white"
-              onClick={() => {
-                sessionStorage.removeItem("platformAdminKey");
-                setAdminKey("");
-              }}
+              onClick={() => setToken("")}
             >
               Lock console
             </button>

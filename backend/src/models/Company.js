@@ -29,6 +29,15 @@ const companySchema = new mongoose.Schema(
       jobs: { type: Number, default: 0, min: 0 },
       candidates: { type: Number, default: 0, min: 0 }
     },
+    /**
+     * Atomic usage counters for plan-limit enforcement (TOS-003). Lazily
+     * initialized from real counts; the billing UI still reads live counts.
+     */
+    usage: {
+      users: { type: Number, min: 0 },
+      jobs: { type: Number, min: 0 },
+      candidates: { type: Number, min: 0 }
+    },
     trialEndsAt: { type: Date },
     /** Brief extension while payment webhooks propagate (set when checkout starts). */
     paymentGraceUntil: { type: Date },

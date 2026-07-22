@@ -93,9 +93,37 @@ const sensitiveOpLimiter = rateLimit({
   skip: () => isTest && process.env.DISABLE_RATE_LIMIT === "1"
 });
 
+// AI endpoints can call OpenAI (real cost) and parse files — throttle per user
+// to cap spend and abuse (TOS-021). Keyed per tenant+user.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: isTest ? 5000 : Number(process.env.RATE_LIMIT_AI_PER_USER) || 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: buildStore("rl:ai:"),
+  keyGenerator: (req) => (req.user ? `${req.user.companyId}:${req.user.userId}` : req.ip),
+  message: { message: "AI request limit reached for this hour. Try again later." },
+  skip: () => isTest && process.env.DISABLE_RATE_LIMIT === "1"
+});
+
+// General guard on all mutating traffic per tenant+user, defending against
+// scripted bulk abuse (TOS-021). Generous ceiling so normal use is unaffected.
+const writeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 100000 : Number(process.env.RATE_LIMIT_WRITE_PER_USER) || 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: buildStore("rl:write:"),
+  keyGenerator: (req) => (req.user ? `${req.user.companyId}:${req.user.userId}` : req.ip),
+  message: { message: "Too many requests. Slow down and try again shortly." },
+  skip: (req) => req.method === "GET" || (isTest && process.env.DISABLE_RATE_LIMIT === "1")
+});
+
 module.exports = {
   getCorsOptions,
   helmetMiddleware,
   authIpLimiter,
-  sensitiveOpLimiter
+  sensitiveOpLimiter,
+  aiLimiter,
+  writeLimiter
 };
