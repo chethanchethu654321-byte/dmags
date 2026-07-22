@@ -32,6 +32,12 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 
 Run locally: `cd backend && npm test` · typecheck: `npm run typecheck`
 
+### Frontend E2E (Playwright)
+
+- `frontend/e2e/smoke.spec.js` — public pages render, signup creates a workspace, session rehydrates from the refresh cookie on a hard reload (TOS-013), login authenticates a returning user, and protected routes redirect when signed out.
+
+Run locally: `cd frontend && npm run test:e2e`. Playwright's `webServer` boots the API against an in-memory MongoDB replica set (`backend/scripts/e2e-server.js`) and the Next dev server, runs the specs in its own headless Chromium, then tears both down — no external services or seeded data required. First run needs the browser: `npx playwright install chromium`. CI runs it as the `frontend-e2e` job.
+
 ## Approval-chain engine
 
 Configurable multi-step approvals, **opt-in per tenant** (no chain configured → the existing direct approve/reject flow is unchanged).
