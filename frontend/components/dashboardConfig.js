@@ -78,6 +78,7 @@ export const navigationByRole = {
       label: "Settings",
       items: [
         { label: "Company Settings", href: "/dashboard/settings" },
+        { label: "Approvals", href: "/dashboard/approvals" },
         { label: "Security & 2FA", href: "/dashboard/security" },
         { label: "API & Webhooks", href: "/dashboard/security" },
         { label: "Security / Audit Logs", href: "/dashboard/settings#audit" }
@@ -109,6 +110,7 @@ export const navigationByRole = {
     { label: "Basic Payroll", href: "/dashboard/hr#payroll" },
     { label: "Statutory Payroll", href: "/dashboard/payroll" },
     { label: "Performance", href: "/dashboard/hr#performance" },
+    { label: "Approvals", href: "/dashboard/approvals" },
     { label: "Reports & Metrics", href: "/dashboard/reports" },
     { label: "Notifications", href: "/dashboard/notifications" },
     { label: "Security & 2FA", href: "/dashboard/security" },

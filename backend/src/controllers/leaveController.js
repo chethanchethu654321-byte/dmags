@@ -7,6 +7,8 @@ const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
 const { computeWorkingDays, rangesOverlap } = require("../services/leaveCalc");
 const { notifyUser, notifyRole } = require("../services/notify");
+const { settleLeaveDecision } = require("../services/leaveApproval");
+const { createRequestIfConfigured } = require("../services/approvalEngine");
 
 const applyLeave = async (req, res) => {
   const { employeeId, fromDate, toDate, leaveType = "Annual", reason } = req.body;
@@ -64,7 +66,18 @@ const applyLeave = async (req, res) => {
     body: `${days} day(s) of ${leaveType} leave awaiting approval.`,
     link: "/dashboard/hr#leaves"
   });
-  return res.status(201).json(leave);
+
+  // If this tenant configured an approval chain for leave, route it through the
+  // chain; otherwise the direct approve/reject endpoint handles it as before.
+  const approval = await createRequestIfConfigured({
+    companyId: req.user.companyId,
+    entityType: "leave",
+    entityId: leave._id,
+    requestedBy: req.user.userId,
+    metadata: { days: leave.days, leaveType: leave.leaveType }
+  });
+
+  return res.status(201).json({ ...leave.toObject(), approvalRequestId: approval ? approval._id : null });
 };
 
 const updateLeaveStatus = async (req, res) => {
@@ -79,47 +92,9 @@ const updateLeaveStatus = async (req, res) => {
   const transitionError = checkTransition("leave", leaveRecord.status, status);
   if (transitionError) return res.status(409).json({ message: transitionError });
 
-  if (status === "Approved" && leaveRecord.status !== "Approved") {
-    const year = new Date(leaveRecord.fromDate).getUTCFullYear();
-    const balance = await LeaveBalance.findOneAndUpdate(
-      {
-        companyId: req.user.companyId,
-        employeeId: leaveRecord.employeeId,
-        leaveType: leaveRecord.leaveType,
-        year
-      },
-      { $setOnInsert: { allocated: 12, used: 0 } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
-    const available = balance.allocated - balance.used;
-    if (leaveRecord.days > available) {
-      return res.status(409).json({ message: "Insufficient leave balance" });
-    }
-
-    balance.used += leaveRecord.days;
-    await balance.save();
-  }
-
-  if (status === "Rejected" && leaveRecord.status === "Approved") {
-    const year = new Date(leaveRecord.fromDate).getUTCFullYear();
-    const balance = await LeaveBalance.findOne({
-      companyId: req.user.companyId,
-      employeeId: leaveRecord.employeeId,
-      leaveType: leaveRecord.leaveType,
-      year
-    });
-    if (balance) {
-      balance.used = Math.max(0, balance.used - leaveRecord.days);
-      await balance.save();
-    }
-  }
-
-  const leave = await Leave.findOneAndUpdate(
-    { _id: req.params.id, companyId: req.user.companyId },
-    { status },
-    { new: true }
-  );
+  const settled = await settleLeaveDecision({ companyId: req.user.companyId, leaveId: req.params.id, status });
+  if (settled.error) return res.status(settled.status || 400).json({ message: settled.error });
+  const leave = settled.leave;
   void notifyLeaveApplicant({ leave, status, companyId: req.user.companyId });
   // In-app notification to the applicant's user account.
   void (async () => {

@@ -28,8 +28,21 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase8-analytics.test.js` — reports (funnel/attrition/headcount/metrics), notifications (emit + read), scheduled jobs (leave accrual idempotency, trial reminders)
 - `backend/tests/phase9-integrations.test.js` — MFA enroll/enable/login step-up + backup codes, API keys + v1 API, HMAC webhooks, SCIM provisioning
 - `backend/tests/phase10-hardening.test.js` — liveness/readiness probes, optimistic-concurrency 409, GDPR/DPDP export + erasure
+- `backend/tests/approvals.test.js` — multi-step approval chain (HR→Admin), rejection short-circuit, backward-compatible no-chain path
 
-Run locally: `cd backend && npm test`
+Run locally: `cd backend && npm test` · typecheck: `npm run typecheck`
+
+## Approval-chain engine
+
+Configurable multi-step approvals, **opt-in per tenant** (no chain configured → the existing direct approve/reject flow is unchanged).
+
+- **Configure:** `PUT /api/approvals/chains/:entityType` (Admin) with ordered steps, each satisfied by a role (`leave`, `reimbursement`, `offer`, `payroll`).
+- **Route:** creating a leave with a chain configured spawns an `ApprovalRequest`; the leave stays Pending until every step approves. `GET /api/approvals/pending` lists what your role can act on; `POST /api/approvals/:id/act` records Approved/Rejected with an optional comment.
+- **Finalize:** the last approval fires the entity's finalizer — for leave, it settles the balance and sets the status (a rejection ends the request and leaves the balance untouched). UI at `/dashboard/approvals`.
+
+## TypeScript adoption (incremental)
+
+Type-checking is enabled without a runtime/build change: `tsconfig.json` has `checkJs: false`, so files opt in with `// @ts-check` + JSDoc. `npm run typecheck` runs `tsc --noEmit` and is wired into CI. Core services (`statutoryPayroll`, `leaveCalc`, `csv`, `passwordPolicy`, `approvalEngine`, `leaveApproval`) are typed and pass clean; new files add `// @ts-check` and the set grows over time toward full `.ts`.
 
 ## Enterprise hardening (Phase 10)
 

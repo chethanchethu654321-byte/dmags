@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Minimal CSV serializer (RFC 4180 quoting). Values beginning with =, +, -, @
  * are prefixed with a quote to neutralize spreadsheet formula injection.

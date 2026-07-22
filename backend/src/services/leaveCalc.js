@@ -1,3 +1,4 @@
+// @ts-check
 const Holiday = require("../models/Holiday");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ const computeWorkingDays = async ({ companyId, fromDate, toDate, weekendDays = [
   if (!from || !to) return { error: "Invalid leave date range" };
   if (to < from) return { error: "toDate cannot be before fromDate" };
   // Guard against absurd ranges (e.g. > 2 years) that would scan many holidays.
-  if ((to - from) / DAY_MS > 730) return { error: "Leave range is too large" };
+  if ((to.getTime() - from.getTime()) / DAY_MS > 730) return { error: "Leave range is too large" };
 
   const holidays = await Holiday.find({
     companyId,
@@ -48,6 +49,7 @@ const computeWorkingDays = async ({ companyId, fromDate, toDate, weekendDays = [
 const rangesOverlap = (fromA, toA, others) => {
   const a1 = toUtcDate(fromA);
   const a2 = toUtcDate(toA);
+  if (!a1 || !a2) return false;
   return others.some((o) => {
     const b1 = toUtcDate(o.fromDate);
     const b2 = toUtcDate(o.toDate);

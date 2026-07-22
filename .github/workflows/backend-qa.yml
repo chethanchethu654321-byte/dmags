@@ -33,6 +33,9 @@ jobs:
       - name: Ensure reports directory exists
         run: mkdir -p reports
 
+      - name: Typecheck (tsc --noEmit on @ts-check files)
+        run: npm run typecheck
+
       - name: Run backend QA suite
         env:
           JWT_SECRET: ci-qa-secret

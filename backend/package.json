@@ -7,6 +7,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "typecheck": "tsc --noEmit",
     "qa:test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --json --outputFile=reports/qa-test-report.json && node scripts/write-qa-summary.js"
   },
   "dependencies": {
@@ -40,10 +41,12 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@types/node": "^26.1.1",
     "cross-env": "^10.1.0",
     "jest": "^29.7.0",
     "mongodb-memory-server": "^10.1.4",
     "nodemon": "^3.1.4",
-    "supertest": "^7.1.1"
+    "supertest": "^7.1.1",
+    "typescript": "^7.0.2"
   }
 }

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * India statutory payroll calculation engine (pure functions).
  *
@@ -169,6 +170,7 @@ const computeTds = (structure, tds, { annualOtherIncome = 0, annualDeductions = 
 /**
  * Full monthly statutory computation. Accepts either an explicit `structure`
  * (monthly earnings) or `monthlyCtc`, plus optional annual TDS inputs.
+ * @param {{ structure?: any, monthlyCtc?: number, policy?: any, tdsInputs?: any, derivation?: any }} [params]
  */
 const computeStatutoryPayroll = ({ structure, monthlyCtc, policy = {}, tdsInputs = {}, derivation } = {}) => {
   const resolved = resolvePolicy(policy);

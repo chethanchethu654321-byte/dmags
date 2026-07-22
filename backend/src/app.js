@@ -45,6 +45,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const developerRoutes = require("./routes/developerRoutes");
 const publicApiRoutes = require("./routes/publicApiRoutes");
 const scimRoutes = require("./routes/scimRoutes");
+const approvalRoutes = require("./routes/approvalRoutes");
 
 initSentry();
 
@@ -149,6 +150,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/developer", developerRoutes);
 app.use("/api/v1", publicApiRoutes);
 app.use("/scim/v2", scimRoutes);
+app.use("/api/approvals", approvalRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

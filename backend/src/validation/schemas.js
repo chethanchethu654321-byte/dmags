@@ -181,6 +181,26 @@ const payrollRun = z.object({
   bonus: nonNegativeNumber.optional()
 });
 
+// ---- Approvals ----
+const approvalChainConfigure = z.object({
+  steps: z
+    .array(
+      z.object({
+        order: z.coerce.number().int().min(1),
+        approverRole: z.enum(["Admin", "HR", "Recruiter"]),
+        name: z.string().trim().max(80).optional()
+      })
+    )
+    .min(1)
+    .max(10),
+  active: z.boolean().optional()
+});
+const approvalAct = z.object({
+  decision: z.enum(["Approved", "Rejected"]),
+  comment: z.string().trim().max(2000).optional()
+});
+const entityTypeParam = z.object({ entityType: z.enum(["leave", "reimbursement", "offer", "payroll"]) });
+
 // ---- Staffing / C2H ----
 const clientCreate = z.object({
   name: shortText(200),
@@ -419,6 +439,9 @@ module.exports = {
   payrollRun,
   statutoryRun,
   payrollPolicyUpdate,
+  approvalChainConfigure,
+  approvalAct,
+  entityTypeParam,
   clientCreate,
   clientUpdate,
   vendorCreate,
