@@ -36,6 +36,8 @@ const performanceRoutes = require("./routes/performanceRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
 const platformRoutes = require("./routes/platformRoutes");
 const searchRoutes = require("./routes/searchRoutes");
+const documentRoutes = require("./routes/documentRoutes");
+const onboardingRoutes = require("./routes/onboardingRoutes");
 
 initSentry();
 
@@ -121,6 +123,8 @@ app.use("/api/performance", performanceRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/platform", platformRoutes);
 app.use("/api/search", searchRoutes);
+app.use("/api/documents", documentRoutes);
+app.use("/api/onboarding", onboardingRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

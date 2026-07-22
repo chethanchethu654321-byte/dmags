@@ -11,7 +11,9 @@ const userSchema = new mongoose.Schema(
       enum: ["Admin", "HR", "Recruiter", "Employee"],
       required: true
     },
-    emailVerifiedAt: { type: Date, default: null }
+    emailVerifiedAt: { type: Date, default: null },
+    /** Set when the account is disabled (e.g. employee offboarding). Blocks login. */
+    disabledAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

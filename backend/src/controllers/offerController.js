@@ -81,8 +81,29 @@ const listOffers = async (req, res) => {
   return res.json({ page, limit, total, data });
 };
 
+const downloadOfferPdf = async (req, res) => {
+  const offer = await OfferLetter.findOne({ _id: req.params.id, companyId: req.user.companyId })
+    .populate("candidateId", "fullName")
+    .lean();
+  if (!offer) return res.status(404).json({ message: "Offer letter not found" });
+
+  const Company = require("../models/Company");
+  const { buildOfferPdfBuffer } = require("../services/offerPdf");
+  const company = await Company.findById(req.user.companyId).select("name").lean();
+  const pdf = await buildOfferPdfBuffer({
+    companyName: company?.name,
+    candidateName: offer.candidateId?.fullName,
+    offer
+  });
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="offer-${offer._id}.pdf"`);
+  return res.send(pdf);
+};
+
 module.exports = {
   createOfferLetter,
   updateOfferStatus,
-  listOffers
+  listOffers,
+  downloadOfferPdf
 };

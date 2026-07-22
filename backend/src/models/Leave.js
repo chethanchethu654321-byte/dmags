@@ -5,8 +5,8 @@ const leaveSchema = new mongoose.Schema(
     companyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", required: true, index: true },
     employeeId: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", required: true },
     leaveType: { type: String, enum: ["Annual", "Sick", "Casual"], default: "Annual" },
-    fromDate: { type: String, required: true },
-    toDate: { type: String, required: true },
+    fromDate: { type: Date, required: true },
+    toDate: { type: Date, required: true },
     days: { type: Number, default: 1, min: 1 },
     reason: { type: String, required: true, trim: true },
     status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" }

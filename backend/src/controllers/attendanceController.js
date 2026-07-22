@@ -58,7 +58,38 @@ const getAttendance = async (req, res) => {
   return res.json({ page, limit, data: records });
 };
 
+/**
+ * Marks attendance for many employees on one date in a single request (TOS-017).
+ * Employees not in this tenant are skipped and reported.
+ */
+const bulkMarkAttendance = async (req, res) => {
+  const { date, entries } = req.body;
+  const normalizedDate = normalizeDate(date);
+  if (!normalizedDate) return res.status(400).json({ message: "Invalid date value" });
+
+  const ids = entries.map((e) => e.employeeId);
+  const owned = await Employee.find({ _id: { $in: ids }, companyId: req.user.companyId }).select("_id").lean();
+  const ownedSet = new Set(owned.map((e) => String(e._id)));
+
+  const result = { marked: 0, skipped: 0, errors: [] };
+  for (const entry of entries) {
+    if (!ownedSet.has(String(entry.employeeId))) {
+      result.skipped += 1;
+      result.errors.push({ employeeId: entry.employeeId, reason: "Not in tenant" });
+      continue;
+    }
+    await Attendance.findOneAndUpdate(
+      { companyId: req.user.companyId, employeeId: entry.employeeId, date: normalizedDate },
+      { status: entry.status || "Present", checkIn: entry.checkIn, checkOut: entry.checkOut, date: normalizedDate },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+    result.marked += 1;
+  }
+  return res.json(result);
+};
+
 module.exports = {
   markAttendance,
+  bulkMarkAttendance,
   getAttendance
 };

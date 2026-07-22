@@ -131,6 +131,30 @@ const attendanceMark = z.object({
   checkIn: timeString.optional(),
   checkOut: timeString.optional()
 });
+const attendanceBulkMark = z.object({
+  date: isoDateString,
+  entries: z
+    .array(
+      z.object({
+        employeeId: objectId,
+        status: z.enum(ATTENDANCE_STATUS).optional(),
+        checkIn: timeString.optional(),
+        checkOut: timeString.optional()
+      })
+    )
+    .min(1)
+    .max(1000)
+});
+
+// ---- Onboarding ----
+const onboardingTaskCreate = z.object({
+  employeeId: objectId,
+  title: shortText(200),
+  description: z.string().trim().max(2000).optional(),
+  assigneeUserId: optionalObjectId,
+  dueDate: isoDateString.optional()
+});
+const onboardingTaskStatus = z.object({ status: z.enum(["Pending", "Done"]) });
 
 // ---- Holidays ----
 const holidayCreate = z.object({
@@ -224,6 +248,15 @@ const employeeManualCreate = z.object(employeeManualFields);
 const employeeBulk = z.object({
   employees: z.array(z.object(employeeManualFields)).min(1).max(1000)
 });
+const employeeOffboard = z.object({
+  exitType: z.enum(["Resignation", "Termination", "EndOfContract", "Other"]).optional(),
+  exitReason: z.string().trim().max(2000).optional(),
+  exitDate: isoDateString.optional()
+});
+const employeeSetManager = z.object({
+  // null / empty clears the reporting relationship.
+  managerId: objectId.nullable().optional()
+});
 
 // ---- Performance ----
 const okrCreate = z.object({
@@ -272,6 +305,9 @@ module.exports = {
   leaveCreate,
   leaveStatusUpdate,
   attendanceMark,
+  attendanceBulkMark,
+  onboardingTaskCreate,
+  onboardingTaskStatus,
   holidayCreate,
   shiftAssign,
   payrollRun,
@@ -281,6 +317,8 @@ module.exports = {
   employeeConvert,
   employeeManualCreate,
   employeeBulk,
+  employeeOffboard,
+  employeeSetManager,
   okrCreate,
   appraisalCycleCreate,
   ratingCreate,

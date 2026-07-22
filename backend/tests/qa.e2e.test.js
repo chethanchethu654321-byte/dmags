@@ -347,8 +347,8 @@ describe("TalentOS backend QA suite", () => {
       .send({
         employeeId: employee._id.toString(),
         leaveType: "Annual",
-        fromDate: "2026-04-11",
-        toDate: "2026-04-15",
+        fromDate: "2026-04-13",
+        toDate: "2026-04-24",
         reason: "More Vacation"
       });
     expect(leave2.status).toBe(201);
@@ -365,7 +365,8 @@ describe("TalentOS backend QA suite", () => {
       leaveType: "Annual",
       year: 2026
     });
-    expect(balance.used).toBe(10);
+    // leave1 = 8 working days approved; leave2 exceeded balance (409, not deducted).
+    expect(balance.used).toBe(8);
   });
 
   it("tracks attendance reliably with normalized dates and upsert behavior", async () => {

@@ -21,8 +21,19 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase2-limits-platform.test.js` — numeric plan limits, platform operator console, CSV export, resume file parsing
 - `backend/tests/phase3-security.test.js` — mass-assignment stripping, validation 400s, status state machines, atomic plan enforcement, CSRF/origin defense, email-verification gate, platform token login, resume magic-byte checks
 - `backend/tests/phase4-recruiting.test.js` — bulk resume parsing, offer→hire workflow integrity, interviewer validation, job lifecycle guard, unified search
+- `backend/tests/phase5-hr-lifecycle.test.js` — offboarding, working-day leave engine, document vault, offer PDF, onboarding checklist, bulk attendance, org chart
 
 Run locally: `cd backend && npm test`
+
+## HR lifecycle (Phase 5)
+
+- **Offboarding:** `POST /api/employees/:id/offboard` marks the employee `Exited`, disables the login, revokes their sessions, and reclaims the plan seat; exited staff are hidden from the directory (pass `?includeExited=true` to see them). Disabled accounts cannot log in.
+- **Leave engine v2:** working-day counting that excludes weekends and the company holiday calendar, with overlap rejection; `Leave` dates are now real `Date` values.
+- **Document vault:** `POST/GET/DELETE /api/documents` — upload (≤10 MB, magic-byte checked), list (binary never included), download; tenant-scoped, employees see only their own linked documents.
+- **Offer-letter PDF:** `GET /api/offers/:id/pdf` renders a branded offer letter (download button on the recruiter offers list). E-sign is deferred to Phase 9.
+- **Onboarding checklist:** `POST/GET/PUT /api/onboarding/tasks` — trackable per-employee tasks with assignee/due date, replacing the single onboarding timestamp.
+- **Attendance v2:** `POST /api/attendance/bulk` marks many employees for one date in a single request.
+- **Org chart:** `PATCH /api/employees/:id/manager` and `GET /api/employees/:id/reports`.
 
 ## Recruiting (Phase 4)
 

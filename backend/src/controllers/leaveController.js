@@ -5,14 +5,7 @@ const { notifyNewLeaveRequest, notifyLeaveApplicant } = require("../services/not
 const { findEmployeeForUser } = require("../services/accessScope");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
-
-const calculateLeaveDays = (fromDate, toDate) => {
-  const from = new Date(fromDate);
-  const to = new Date(toDate);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to < from) return null;
-  const diff = Math.floor((to - from) / (24 * 60 * 60 * 1000)) + 1;
-  return diff;
-};
+const { computeWorkingDays, rangesOverlap } = require("../services/leaveCalc");
 
 const applyLeave = async (req, res) => {
   const { employeeId, fromDate, toDate, leaveType = "Annual", reason } = req.body;
@@ -33,12 +26,31 @@ const applyLeave = async (req, res) => {
     if (!selfEmployee) return res.status(403).json({ message: "Employees can apply leave only for themselves" });
   }
 
-  const days = calculateLeaveDays(fromDate, toDate);
-  if (!days) return res.status(400).json({ message: "Invalid leave date range" });
+  // Working-day count honoring weekends + the company holiday calendar (TOS-007).
+  const { days, error } = await computeWorkingDays({ companyId: req.user.companyId, fromDate, toDate });
+  if (error) return res.status(400).json({ message: error });
+  if (days < 1) {
+    return res.status(400).json({ message: "The selected range contains no working days (weekends/holidays only)." });
+  }
+
+  // Reject overlap with the employee's existing pending/approved leave.
+  const existing = await Leave.find({
+    companyId: req.user.companyId,
+    employeeId,
+    status: { $in: ["Pending", "Approved"] }
+  })
+    .select("fromDate toDate")
+    .lean();
+  if (rangesOverlap(fromDate, toDate, existing)) {
+    return res.status(409).json({ message: "This leave overlaps an existing pending or approved request." });
+  }
 
   const leave = await Leave.create({
-    ...req.body,
+    employeeId,
     leaveType,
+    reason,
+    fromDate,
+    toDate,
     days,
     companyId: req.user.companyId
   });

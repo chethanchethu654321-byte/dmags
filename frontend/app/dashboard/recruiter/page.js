@@ -5,7 +5,7 @@ import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import SectionBlock from "@/components/SectionBlock";
 import KanbanBoard from "@/components/KanbanBoard";
-import { apiRequest, apiUpload } from "@/lib/api";
+import { apiRequest, apiUpload, apiDownloadBlob } from "@/lib/api";
 import { asApiList } from "@/lib/apiList";
 import FeedbackBanner from "@/components/FeedbackBanner";
 import { getUser } from "@/lib/auth";
@@ -347,6 +347,20 @@ export default function RecruiterDashboard() {
     await apiRequest("/offers", { method: "POST", body: JSON.stringify(offerForm) });
     await loadInterviewsAndOffers();
     setFeedback({ message: "Offer letter created.", type: "success" });
+  };
+
+  const downloadOfferPdf = async (id) => {
+    try {
+      const blob = await apiDownloadBlob(`/offers/${id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `offer-${id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not download offer PDF.", type: "error" });
+    }
   };
 
   const markOfferStatus = async (id, status) => {
@@ -889,6 +903,9 @@ export default function RecruiterDashboard() {
                     </button>
                     <button disabled={!canManageAts} className="rounded bg-rose-700 px-2 py-1 text-white disabled:opacity-40" onClick={() => markOfferStatus(item._id, "Declined")}>
                       Decline
+                    </button>
+                    <button className="rounded border border-slate-300 px-2 py-1 text-slate-700" onClick={() => downloadOfferPdf(item._id)}>
+                      PDF
                     </button>
                   </div>
                 </div>

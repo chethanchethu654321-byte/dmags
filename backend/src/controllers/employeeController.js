@@ -6,6 +6,8 @@ const User = require("../models/User");
 const Employee = require("../models/Employee");
 const OfferLetter = require("../models/OfferLetter");
 const { releaseCapacity } = require("../services/planLimits");
+const { revokeAllUserSessions } = require("../services/authSessions");
+const { recordAudit } = require("../services/auditService");
 
 const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
 
@@ -378,6 +380,11 @@ const listEmployees = async (req, res) => {
     return res.status(403).json({ message: "Forbidden" });
   }
 
+  // Active directory hides exited employees unless includeExited=true.
+  if (role !== "Employee" && String(req.query.includeExited) !== "true") {
+    baseFilter.status = { $ne: "Exited" };
+  }
+
   const employees = await Employee.find(baseFilter)
     .populate("userId", "name email role")
     .sort({ createdAt: -1 })
@@ -387,10 +394,68 @@ const listEmployees = async (req, res) => {
   return res.json({ page, limit, data: employees });
 };
 
+const offboardEmployee = async (req, res) => {
+  const { exitType, exitReason, exitDate } = req.body || {};
+  const employee = await Employee.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!employee) return res.status(404).json({ message: "Employee not found in this tenant" });
+  if (employee.status === "Exited") return res.status(409).json({ message: "Employee is already offboarded" });
+
+  employee.status = "Exited";
+  employee.exitDate = exitDate ? new Date(exitDate) : new Date();
+  if (exitType) employee.exitType = exitType;
+  if (exitReason) employee.exitReason = String(exitReason).trim();
+  await employee.save();
+
+  // Disable the login, kill active sessions, and reclaim the seat (TOS-005).
+  await User.updateOne({ _id: employee.userId, companyId: req.user.companyId }, { $set: { disabledAt: new Date() } });
+  await revokeAllUserSessions(employee.userId);
+  await releaseCapacity(req.user.companyId, "users", 1);
+
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "employee.offboarded",
+    resourceType: "Employee",
+    resourceId: employee._id,
+    metadata: { exitType: employee.exitType, exitDate: employee.exitDate },
+    req
+  });
+  return res.json({ message: "Employee offboarded; login disabled and seat reclaimed.", employee });
+};
+
+const setEmployeeManager = async (req, res) => {
+  const { managerId } = req.body || {};
+  const employee = await Employee.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!employee) return res.status(404).json({ message: "Employee not found in this tenant" });
+  if (managerId) {
+    if (String(managerId) === String(employee._id)) {
+      return res.status(400).json({ message: "An employee cannot report to themselves" });
+    }
+    const manager = await Employee.findOne({ _id: managerId, companyId: req.user.companyId }).select("_id").lean();
+    if (!manager) return res.status(404).json({ message: "Manager not found in this tenant" });
+    employee.managerId = managerId;
+  } else {
+    employee.managerId = undefined;
+  }
+  await employee.save();
+  return res.json({ id: employee._id, managerId: employee.managerId || null });
+};
+
+const getDirectReports = async (req, res) => {
+  const reports = await Employee.find({ companyId: req.user.companyId, managerId: req.params.id, status: { $ne: "Exited" } })
+    .populate("userId", "name email")
+    .select("employeeCode designation department userId")
+    .lean();
+  return res.json({ data: reports });
+};
+
 module.exports = {
   convertCandidateToEmployee,
   createEmployeeManual,
   bulkCreateEmployees,
-  listEmployees
+  listEmployees,
+  offboardEmployee,
+  setEmployeeManager,
+  getDirectReports
 };
 

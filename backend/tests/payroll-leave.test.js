@@ -179,7 +179,8 @@ describe("Payroll math and leave balance suite", () => {
         reason: "Long trip"
       });
     expect(apply.status).toBe(201);
-    expect(apply.body.days).toBe(20);
+    // Working days only (weekends excluded) — TOS-007.
+    expect(apply.body.days).toBe(14);
 
     const approve = await request(app)
       .put(`/api/leaves/${apply.body._id}/status`)

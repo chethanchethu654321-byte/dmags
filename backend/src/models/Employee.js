@@ -21,7 +21,14 @@ const employeeSchema = new mongoose.Schema(
     staffingMeta: {
       type: mongoose.Schema.Types.Mixed,
       default: undefined
-    }
+    },
+    /** Reporting manager (org chart). */
+    managerId: { type: mongoose.Schema.Types.ObjectId, ref: "Employee" },
+    /** Employment status; Exited employees leave the active directory and free a seat. */
+    status: { type: String, enum: ["Active", "Exited"], default: "Active", index: true },
+    exitDate: { type: Date },
+    exitType: { type: String, enum: ["Resignation", "Termination", "EndOfContract", "Other"] },
+    exitReason: { type: String, trim: true }
   },
   { timestamps: true }
 );

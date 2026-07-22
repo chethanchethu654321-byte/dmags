@@ -214,6 +214,7 @@ const login = async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail, companyId: resolvedCompanyId }).lean();
 
     if (!user) return res.status(401).json({ message: "Invalid credentials" });
+    if (user.disabledAt) return res.status(403).json({ message: "This account has been deactivated." });
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) return res.status(401).json({ message: "Invalid credentials" });
 

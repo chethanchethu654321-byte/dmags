@@ -10,7 +10,8 @@ const Company = require("../models/Company");
 const LIMIT_KINDS = ["users", "jobs", "candidates"];
 
 const COUNTERS = {
-  users: (companyId) => User.countDocuments({ companyId }),
+  // Disabled (offboarded) users do not occupy a paid seat.
+  users: (companyId) => User.countDocuments({ companyId, disabledAt: null }),
   jobs: (companyId) => Job.countDocuments({ companyId }),
   candidates: (companyId) => Candidate.countDocuments({ companyId })
 };
