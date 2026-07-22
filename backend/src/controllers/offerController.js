@@ -3,6 +3,7 @@ const Candidate = require("../models/Candidate");
 const { parseListPagination } = require("../utils/listPagination");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
+const { dispatchEvent } = require("../services/webhookDispatch");
 
 // Pipeline stages that an offer's lifecycle may advance a candidate into.
 const EARLY_STAGES = ["Applied", "Screening", "Interview"];
@@ -45,6 +46,11 @@ const updateOfferStatus = async (req, res) => {
       { _id: current.candidateId, companyId: req.user.companyId, stage: { $in: EARLY_STAGES } },
       { $set: { stage: "Offer" } }
     );
+    void dispatchEvent({
+      companyId: req.user.companyId,
+      event: "offer.accepted",
+      data: { offerId: String(current._id), candidateId: String(current.candidateId), role: current.offeredRole }
+    });
   }
 
   await recordAudit({

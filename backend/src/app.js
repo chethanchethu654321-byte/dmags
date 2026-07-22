@@ -42,6 +42,9 @@ const statutoryPayrollRoutes = require("./routes/statutoryPayrollRoutes");
 const staffingRoutes = require("./routes/staffingRoutes");
 const reportsRoutes = require("./routes/reportsRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const developerRoutes = require("./routes/developerRoutes");
+const publicApiRoutes = require("./routes/publicApiRoutes");
+const scimRoutes = require("./routes/scimRoutes");
 
 initSentry();
 
@@ -133,6 +136,9 @@ app.use("/api/payroll/statutory", statutoryPayrollRoutes);
 app.use("/api/staffing", staffingRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/developer", developerRoutes);
+app.use("/api/v1", publicApiRoutes);
+app.use("/scim/v2", scimRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found" });

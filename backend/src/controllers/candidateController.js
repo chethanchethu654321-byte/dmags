@@ -7,6 +7,7 @@ const { calculateCandidateScore } = require("../services/aiScoring");
 const { releaseCapacity } = require("../services/planLimits");
 const { extractResumeText } = require("../services/resumeExtract");
 const aiEngine = require("../services/aiEngine");
+const { dispatchEvent } = require("../services/webhookDispatch");
 
 const createCandidate = async (req, res) => {
   try {
@@ -37,6 +38,11 @@ const createCandidate = async (req, res) => {
     payload.aiScore = calculateCandidateScore(payload);
 
     const candidate = await Candidate.create(payload);
+    void dispatchEvent({
+      companyId: req.user.companyId,
+      event: "candidate.created",
+      data: { id: String(candidate._id), fullName: candidate.fullName, email: candidate.email, stage: candidate.stage }
+    });
     return res.status(201).json(candidate);
   } catch (error) {
     if (error.code === 11000) {

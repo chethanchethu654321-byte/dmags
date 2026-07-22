@@ -13,7 +13,14 @@ const userSchema = new mongoose.Schema(
     },
     emailVerifiedAt: { type: Date, default: null },
     /** Set when the account is disabled (e.g. employee offboarding). Blocks login. */
-    disabledAt: { type: Date, default: null }
+    disabledAt: { type: Date, default: null },
+    /** TOTP MFA. Secret + backup codes are never returned by default (select:false). */
+    mfaEnabled: { type: Boolean, default: false },
+    mfaSecret: { type: String, default: null, select: false },
+    mfaPendingSecret: { type: String, default: null, select: false },
+    mfaBackupCodes: { type: [String], default: [], select: false },
+    /** SCIM provisioning marker (external IdP-managed users). */
+    externalId: { type: String, default: null }
   },
   { timestamps: true }
 );

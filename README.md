@@ -26,8 +26,17 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase6-statutory-payroll.test.js` — policy config, statutory run, pay-cycle lock, payslip PDF, statutory registers
 - `backend/tests/phase7-staffing.test.js` — client→placement→timesheet→client-invoice loop, bench + margin, submissions, C2H conversion, tenant isolation
 - `backend/tests/phase8-analytics.test.js` — reports (funnel/attrition/headcount/metrics), notifications (emit + read), scheduled jobs (leave accrual idempotency, trial reminders)
+- `backend/tests/phase9-integrations.test.js` — MFA enroll/enable/login step-up + backup codes, API keys + v1 API, HMAC webhooks, SCIM provisioning
 
 Run locally: `cd backend && npm test`
+
+## Integrations & platform (Phase 9)
+
+- **MFA / 2FA (TOTP):** enroll at `/dashboard/security` (secret + otpauth URI), confirm a code to enable, get 10 single-use backup codes. Login then returns an MFA challenge; the second factor is verified at `POST /api/auth/mfa/verify`. Endpoints: `/api/auth/mfa/{setup,enable,disable,verify}`.
+- **API keys:** `/api/developer/keys` (Admin) mint per-tenant keys (`read` or `read_write`), shown once, hashed at rest. Programmatic read API at **`/api/v1`** (candidates, employees) authenticated by `X-API-Key`/Bearer.
+- **Outbound webhooks:** `/api/developer/webhooks` register endpoints; deliveries are HMAC-SHA256 signed (`X-TalentOS-Signature`) on events (`candidate.created`, `offer.accepted`, …). Choose **Slack/Teams** kind for an incoming-webhook message.
+- **SCIM 2.0:** point an IdP at **`/scim/v2/Users`** (create/list/get/patch/deactivate) authenticated by a `read_write` API key — auto-provision and deprovision (disable) users.
+- **Deferred (need your external accounts to verify):** full **SAML/OIDC SSO login**, and the specific SaaS connectors (Google/Outlook Calendar, DocuSign e-sign, QuickBooks/Tally). The webhook + API-key + SCIM foundation is what those integrations build on.
 
 ## Analytics, reports & automation (Phase 8)
 

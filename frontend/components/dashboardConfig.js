@@ -78,6 +78,8 @@ export const navigationByRole = {
       label: "Settings",
       items: [
         { label: "Company Settings", href: "/dashboard/settings" },
+        { label: "Security & 2FA", href: "/dashboard/security" },
+        { label: "API & Webhooks", href: "/dashboard/security" },
         { label: "Security / Audit Logs", href: "/dashboard/settings#audit" }
       ]
     }
@@ -109,6 +111,7 @@ export const navigationByRole = {
     { label: "Performance", href: "/dashboard/hr#performance" },
     { label: "Reports & Metrics", href: "/dashboard/reports" },
     { label: "Notifications", href: "/dashboard/notifications" },
+    { label: "Security & 2FA", href: "/dashboard/security" },
     { label: "Analytics", href: "/dashboard/hr#analytics" }
   ],
   Recruiter: [
@@ -135,7 +138,9 @@ export const navigationByRole = {
     { label: "My Payslips", href: "/dashboard/employee#payslips" },
     { label: "My Reimbursements", href: "/dashboard/employee#reimbursements" },
     { label: "My Performance", href: "/dashboard/employee#performance" },
-    { label: "Holidays", href: "/dashboard/employee#holidays" }
+    { label: "Holidays", href: "/dashboard/employee#holidays" },
+    { label: "Security & 2FA", href: "/dashboard/security" },
+    { label: "Notifications", href: "/dashboard/notifications" }
   ]
 };
 

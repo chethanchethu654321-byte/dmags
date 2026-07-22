@@ -218,6 +218,13 @@ const login = async (req, res) => {
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) return res.status(401).json({ message: "Invalid credentials" });
 
+    // MFA step-up: when enabled, issue a short-lived challenge instead of a
+    // session; the client completes at POST /api/auth/mfa/verify.
+    if (user.mfaEnabled) {
+      const { signChallenge } = require("./mfaController");
+      return res.json({ mfaRequired: true, challenge: signChallenge(user) });
+    }
+
     const company = await Company.findById(user.companyId).select("slug name onboardingCompletedAt").lean();
 
     const token = signToken(user);
