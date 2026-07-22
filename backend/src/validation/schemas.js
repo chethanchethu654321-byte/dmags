@@ -301,7 +301,10 @@ const companyProfileUpdate = z.object({
       emailDigest: z.boolean().optional(),
       whatsappAlerts: z.boolean().optional()
     })
-    .optional()
+    .optional(),
+  // Optimistic concurrency: the __v the client last read. If it no longer
+  // matches, the update is rejected (409) instead of clobbering a newer edit.
+  expectedVersion: z.coerce.number().int().min(0).optional()
 });
 const adminResetPassword = z.object({
   newPassword: z.string().min(12).max(200).optional()

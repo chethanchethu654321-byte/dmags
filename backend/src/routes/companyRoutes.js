@@ -11,6 +11,7 @@ const asyncHandler = require("../middlewares/asyncHandler");
 const requirePermission = require("../middlewares/requirePermission");
 const enforcePlanLimit = require("../middlewares/enforcePlanLimit");
 const { exportEntityCsv } = require("../controllers/exportController");
+const { exportUserData, eraseUserData } = require("../controllers/dataSubjectController");
 const { sensitiveOpLimiter } = require("../middlewares/configureSecurity");
 const validate = require("../middlewares/validate");
 const requireVerifiedEmail = require("../middlewares/requireVerifiedEmail");
@@ -43,5 +44,9 @@ router.post(
   asyncHandler(adminResetUserPassword)
 );
 router.get("/export/:entity", requireRoles("Admin"), requireVerifiedEmail, sensitiveOpLimiter, asyncHandler(exportEntityCsv));
+
+// Data-subject requests (GDPR/DPDP) — Admin only.
+router.get("/data-subject/:userId/export", requireRoles("Admin"), sensitiveOpLimiter, asyncHandler(exportUserData));
+router.post("/data-subject/:userId/erase", requireRoles("Admin"), sensitiveOpLimiter, asyncHandler(eraseUserData));
 
 module.exports = router;

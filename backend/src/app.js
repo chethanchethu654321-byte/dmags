@@ -90,12 +90,22 @@ app.get("/", (req, res) =>
     hint: "All application routes are under /api (e.g. POST /api/auth/login). Deploy the Next.js app separately (e.g. Vercel) for the website."
   })
 );
-app.get("/health", (req, res) => {
-  const dbState = mongoose.connection.readyState; // 1 = connected
-  const dbOk = dbState === 1;
-  return res.status(dbOk ? 200 : 503).json({
-    status: dbOk ? "ok" : "degraded",
+// Liveness: is the process up? Cheap, never touches dependencies — used by the
+// orchestrator to decide whether to restart the container.
+app.get("/health", (req, res) => res.json({ status: "ok", uptimeSeconds: Math.round(process.uptime()) }));
+
+// Readiness: can we serve traffic? Checks the DB (required) and reports optional
+// dependencies. 503 pulls the instance out of the load balancer without a restart.
+app.get("/ready", (req, res) => {
+  const dbOk = mongoose.connection.readyState === 1;
+  const checks = {
     db: dbOk ? "connected" : "disconnected",
+    redis: process.env.REDIS_URL ? "configured" : "not_configured",
+    smtp: process.env.SMTP_HOST ? "configured" : "not_configured"
+  };
+  return res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? "ready" : "not_ready",
+    checks,
     uptimeSeconds: Math.round(process.uptime())
   });
 });

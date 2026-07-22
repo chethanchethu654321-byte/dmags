@@ -27,8 +27,20 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase7-staffing.test.js` — client→placement→timesheet→client-invoice loop, bench + margin, submissions, C2H conversion, tenant isolation
 - `backend/tests/phase8-analytics.test.js` — reports (funnel/attrition/headcount/metrics), notifications (emit + read), scheduled jobs (leave accrual idempotency, trial reminders)
 - `backend/tests/phase9-integrations.test.js` — MFA enroll/enable/login step-up + backup codes, API keys + v1 API, HMAC webhooks, SCIM provisioning
+- `backend/tests/phase10-hardening.test.js` — liveness/readiness probes, optimistic-concurrency 409, GDPR/DPDP export + erasure
 
 Run locally: `cd backend && npm test`
+
+## Enterprise hardening (Phase 10)
+
+- **Probes:** `/health` is liveness (cheap, always 200 if the process is up); `/ready` is readiness (503 when the DB is down, reports optional Redis/SMTP) so a load balancer can drain an instance without restarting it.
+- **Graceful degradation (frontend):** an App Router error boundary (`app/error.js`) and `app/not-found.js` replace blank-page failures with recoverable fallbacks.
+- **Optimistic concurrency:** send `expectedVersion` (the record's `__v`) with a company-profile update; a stale version returns `409 VERSION_CONFLICT` instead of silently clobbering a newer edit. Backward compatible (omit to keep last-write-wins).
+- **Accessibility:** skip-to-content link, `#main-content` landmark, and `window.prompt` replaced with an accessible inline flow (2FA disable). Responsive layout verified at mobile/tablet/desktop (off-canvas drawer → persistent sidebar; no horizontal overflow; tables wrapped).
+- **Data-subject requests (GDPR/DPDP):** `GET /api/company/data-subject/:userId/export` returns everything held about a user; `POST …/erase` anonymizes PII, disables login, and revokes sessions while retaining rows for audit integrity.
+- **Line endings:** `.gitattributes` normalizes to LF (run `git add --renormalize .` once to apply to existing files).
+
+**Deferred (need external accounts / larger scope):** full SAML/OIDC SSO login and SaaS connectors (Phase 9), the configurable workflow/approval-chain engine (Phase 8), and the incremental TypeScript migration.
 
 ## Integrations & platform (Phase 9)
 

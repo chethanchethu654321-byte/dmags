@@ -15,6 +15,8 @@ export default function SecurityPage() {
   const [mfaSetup, setMfaSetup] = useState(null); // {secret, otpauthUri}
   const [mfaCode, setMfaCode] = useState("");
   const [backupCodes, setBackupCodes] = useState(null);
+  const [disabling, setDisabling] = useState(false);
+  const [disableCode, setDisableCode] = useState("");
 
   // Developer
   const [keys, setKeys] = useState([]);
@@ -75,12 +77,13 @@ export default function SecurityPage() {
 
   const disableMfa = () =>
     act(async () => {
-      const code = window.prompt("Enter a current authenticator or backup code to disable MFA:");
-      if (!code) return;
-      await apiRequest("/auth/mfa/disable", { method: "POST", body: JSON.stringify({ code: code.trim() }) });
+      if (!disableCode.trim()) throw new Error("Enter a current code to disable.");
+      await apiRequest("/auth/mfa/disable", { method: "POST", body: JSON.stringify({ code: disableCode.trim() }) });
       const u = { ...getUser(), mfaEnabled: false };
       localStorage.setItem("user", JSON.stringify(u));
       setUser(u);
+      setDisabling(false);
+      setDisableCode("");
     }, "MFA disabled.");
 
   const createKey = () =>
@@ -124,9 +127,30 @@ export default function SecurityPage() {
           {user?.mfaEnabled ? (
             <div className="text-xs text-slate-600">
               <p className="mb-2 text-emerald-700">✓ 2FA is enabled on your account.</p>
-              <button className="rounded border border-rose-300 px-3 py-1 text-rose-600" onClick={disableMfa}>
-                Disable 2FA
-              </button>
+              {disabling ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="disable-mfa-code" className="sr-only">
+                    Current authenticator or backup code
+                  </label>
+                  <input
+                    id="disable-mfa-code"
+                    className="rounded border p-2"
+                    placeholder="Current code"
+                    value={disableCode}
+                    onChange={(e) => setDisableCode(e.target.value)}
+                  />
+                  <button className="rounded bg-rose-700 px-3 py-2 text-white" onClick={disableMfa}>
+                    Confirm disable
+                  </button>
+                  <button className="text-slate-500" onClick={() => { setDisabling(false); setDisableCode(""); }}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button className="rounded border border-rose-300 px-3 py-1 text-rose-600" onClick={() => setDisabling(true)}>
+                  Disable 2FA
+                </button>
+              )}
             </div>
           ) : mfaSetup ? (
             <div className="space-y-2 text-xs">

@@ -28,7 +28,7 @@ const getCompanyProfile = async (req, res) => {
 };
 
 const updateCompanyProfile = async (req, res) => {
-  const { name, billingEmail, whatsappBusinessNumber, notificationSettings } = req.body;
+  const { name, billingEmail, whatsappBusinessNumber, notificationSettings, expectedVersion } = req.body;
   const $set = {};
   if (typeof name === "string" && name.trim()) $set.name = name.trim();
   if (typeof billingEmail === "string" && billingEmail.trim()) $set.billingEmail = billingEmail.toLowerCase().trim();
@@ -44,7 +44,16 @@ const updateCompanyProfile = async (req, res) => {
   if (!Object.keys($set).length) {
     return res.status(400).json({ message: "No valid fields to update" });
   }
-  const company = await Company.findByIdAndUpdate(req.user.companyId, { $set }, { new: true }).lean();
+  // Optimistic concurrency: only update if the version still matches, and bump it.
+  const filter = { _id: req.user.companyId };
+  if (expectedVersion !== undefined) filter.__v = expectedVersion;
+  const company = await Company.findOneAndUpdate(filter, { $set, $inc: { __v: 1 } }, { new: true }).lean();
+  if (!company) {
+    return res.status(409).json({
+      code: "VERSION_CONFLICT",
+      message: "This record was changed by someone else. Reload and try again."
+    });
+  }
   await recordAudit({
     companyId: req.user.companyId,
     actorUserId: req.user.userId,

@@ -1,0 +1,21 @@
+# Normalize line endings to LF in the repo; check out native on each platform.
+# Stops the recurring "LF will be replaced by CRLF" warnings and the malformed
+# CRLF/CR-CR-LF endings from earlier commits. Run `git add --renormalize .`
+# once to apply to existing files.
+* text=auto eol=lf
+
+*.js   text eol=lf
+*.jsx  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.css  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+# Binary assets are never normalized.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pdf  binary
+*.ico  binary
