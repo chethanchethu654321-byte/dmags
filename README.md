@@ -24,8 +24,20 @@ Multi-tenant HR + recruiting workspace: applicant tracking, employee operations,
 - `backend/tests/phase5-hr-lifecycle.test.js` — offboarding, working-day leave engine, document vault, offer PDF, onboarding checklist, bulk attendance, org chart
 - `backend/tests/statutory-payroll.unit.test.js` — statutory calculation engine (PF/ESI/PT/TDS), hand-verified against FY2025-26 rules
 - `backend/tests/phase6-statutory-payroll.test.js` — policy config, statutory run, pay-cycle lock, payslip PDF, statutory registers
+- `backend/tests/phase7-staffing.test.js` — client→placement→timesheet→client-invoice loop, bench + margin, submissions, C2H conversion, tenant isolation
 
 Run locally: `cd backend && npm test`
+
+## Staffing / C2H (Phase 7)
+
+The staffing suite (the differentiator vs. generic HRIS) — surfaced at **`/dashboard/staffing`** for Admin/HR/Recruiter, verified end-to-end in a browser:
+
+- **Clients & vendors:** masters with contacts, net terms (`/api/staffing/clients`, `/vendors`).
+- **Placements:** deploy a consultant at a client with bill/pay rates; **margin** (bill − pay) and margin % computed; status lifecycle Active → Ended/Converted with C2H conversion date (`/api/staffing/placements`).
+- **Bench:** consultants (C2H/Contract/Consultant) with no active placement (`/api/staffing/bench`).
+- **Margin summary:** active placements, bench count, aggregate margin, margin-by-client (`/api/staffing/margin`).
+- **Submissions:** pitch a candidate/consultant to a client through the interview funnel (`/api/staffing/submissions`).
+- **Timesheets → client invoicing:** log hours per placement, approve, then generate a client invoice at the bill rate with captured margin; double-invoicing prevented (`/api/staffing/timesheets`, `/api/staffing/invoices/from-timesheet/:id`).
 
 ## Statutory payroll — India (Phase 6)
 

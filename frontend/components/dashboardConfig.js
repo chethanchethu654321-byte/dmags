@@ -27,7 +27,8 @@ export const navigationByRole = {
         { label: "Candidates", href: "/dashboard/recruiter#candidates" },
         { label: "Pipeline", href: "/dashboard/recruiter#pipeline" },
         { label: "Interviews", href: "/dashboard/recruiter#interviews" },
-        { label: "Offers", href: "/dashboard/recruiter#offers" }
+        { label: "Offers", href: "/dashboard/recruiter#offers" },
+        { label: "Staffing & C2H", href: "/dashboard/staffing" }
       ]
     },
     {
@@ -90,11 +91,13 @@ export const navigationByRole = {
         { label: "Candidates", href: "/dashboard/recruiter#candidates" },
         { label: "Pipeline", href: "/dashboard/recruiter#pipeline" },
         { label: "Interviews", href: "/dashboard/recruiter#interviews" },
-        { label: "Offers", href: "/dashboard/recruiter#offers" }
+        { label: "Offers", href: "/dashboard/recruiter#offers" },
+        { label: "Staffing & C2H", href: "/dashboard/staffing" }
       ]
     },
     { label: "People (Onboarding/Exit)", href: "/dashboard/people" },
     { label: "Documents", href: "/dashboard/documents" },
+    { label: "Staffing & C2H", href: "/dashboard/staffing" },
     { label: "Attendance", href: "/dashboard/hr#attendance" },
     { label: "Leaves", href: "/dashboard/hr#leaves" },
     { label: "Holidays", href: "/dashboard/hr#holidays" },
@@ -114,7 +117,8 @@ export const navigationByRole = {
         { label: "Candidates", href: "/dashboard/recruiter#candidates" },
         { label: "Pipeline", href: "/dashboard/recruiter#pipeline" },
         { label: "Interviews", href: "/dashboard/recruiter#interviews" },
-        { label: "Offers", href: "/dashboard/recruiter#offers" }
+        { label: "Offers", href: "/dashboard/recruiter#offers" },
+        { label: "Staffing & C2H", href: "/dashboard/staffing" }
       ]
     },
     { label: "Recruitment Analytics", href: "/dashboard/recruiter#analytics" },

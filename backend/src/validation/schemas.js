@@ -181,6 +181,67 @@ const payrollRun = z.object({
   bonus: nonNegativeNumber.optional()
 });
 
+// ---- Staffing / C2H ----
+const clientCreate = z.object({
+  name: shortText(200),
+  code: z.string().trim().max(40).optional(),
+  contactName: z.string().trim().max(160).optional(),
+  contactEmail: email.optional(),
+  contactPhone: phone.optional(),
+  address: z.string().trim().max(500).optional(),
+  netTermsDays: z.coerce.number().int().min(0).max(180).optional(),
+  status: z.enum(["Active", "Inactive"]).optional()
+});
+const clientUpdate = clientCreate.partial();
+const vendorCreate = z.object({
+  name: shortText(200),
+  contactName: z.string().trim().max(160).optional(),
+  contactEmail: email.optional(),
+  contactPhone: phone.optional(),
+  status: z.enum(["Active", "Inactive"]).optional()
+});
+const placementCreate = z.object({
+  employeeId: objectId,
+  clientId: objectId,
+  vendorId: optionalObjectId,
+  role: z.string().trim().max(160).optional(),
+  rateType: z.enum(["Hourly", "Monthly"]).optional(),
+  currency: z.string().trim().max(3).optional(),
+  billRate: nonNegativeNumber,
+  payRate: nonNegativeNumber,
+  startDate: isoDateString,
+  endDate: isoDateString.optional(),
+  notes: z.string().trim().max(2000).optional()
+});
+const placementStatusUpdate = z.object({
+  status: z.enum(["Active", "Ended", "Converted"]),
+  endDate: isoDateString.optional()
+});
+const submissionCreate = z.object({
+  clientId: objectId,
+  candidateId: optionalObjectId,
+  employeeId: optionalObjectId,
+  consultantName: z.string().trim().max(160).optional(),
+  role: shortText(160),
+  submittedBillRate: nonNegativeNumber.optional(),
+  currency: z.string().trim().max(3).optional(),
+  notes: z.string().trim().max(2000).optional()
+});
+const submissionStatusUpdate = z.object({
+  status: z.enum(["Submitted", "Interviewing", "Selected", "Rejected", "Onboarded"])
+});
+const timesheetCreate = z.object({
+  placementId: objectId,
+  periodStart: isoDateString,
+  periodEnd: isoDateString,
+  hours: nonNegativeNumber,
+  notes: z.string().trim().max(1000).optional()
+});
+const timesheetStatusUpdate = z.object({
+  status: z.enum(["Draft", "Submitted", "Approved", "Rejected"])
+});
+const clientInvoiceStatusUpdate = z.object({ status: z.enum(["Draft", "Sent", "Paid"]) });
+
 // ---- Statutory payroll ----
 const salaryStructure = z
   .object({
@@ -355,6 +416,16 @@ module.exports = {
   payrollRun,
   statutoryRun,
   payrollPolicyUpdate,
+  clientCreate,
+  clientUpdate,
+  vendorCreate,
+  placementCreate,
+  placementStatusUpdate,
+  submissionCreate,
+  submissionStatusUpdate,
+  timesheetCreate,
+  timesheetStatusUpdate,
+  clientInvoiceStatusUpdate,
   companyUserCreate,
   companyProfileUpdate,
   adminResetPassword,
