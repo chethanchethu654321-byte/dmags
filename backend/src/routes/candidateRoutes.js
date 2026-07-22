@@ -3,6 +3,7 @@ const multer = require("multer");
 const {
   createCandidate,
   listCandidates,
+  getCandidateProfile,
   bulkUploadCandidates,
   parseResumeFiles
 } = require("../controllers/candidateController");
@@ -23,6 +24,7 @@ const router = express.Router();
 
 router.use(auth);
 router.get("/", asyncHandler(listCandidates));
+router.get("/:id", requireRoles("Admin", "HR", "Recruiter"), asyncHandler(getCandidateProfile));
 router.post(
   "/",
   requireRoles("Admin", "HR", "Recruiter"),

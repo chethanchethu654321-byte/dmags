@@ -37,7 +37,7 @@ const unifiedSearch = async (req, res) => {
             id: r._id,
             label: r.fullName,
             sub: [r.email, r.stage].filter(Boolean).join(" · "),
-            href: `/dashboard/recruiter?candidate=${r._id}`
+            href: `/dashboard/candidate/${r._id}`
           }))
         )
     );

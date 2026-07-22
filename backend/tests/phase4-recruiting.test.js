@@ -187,6 +187,44 @@ describe("Phase 4: recruiting experience", () => {
     });
   });
 
+  describe("candidate profile aggregate", () => {
+    it("returns the candidate with timeline, interviews, and offers", async () => {
+      const reg = await registerCompany();
+      const job = await createJob(reg.body.token);
+      const cand = await createCandidate(reg.body.token, job._id);
+
+      // A stage move creates a timeline entry.
+      await request(app)
+        .post("/api/pipeline/move")
+        .set(authHeader(reg.body.token))
+        .send({ candidateId: cand._id, toStage: "Screening", note: "phone screen ok" });
+      // An offer.
+      await request(app)
+        .post("/api/offers")
+        .set(authHeader(reg.body.token))
+        .send({ candidateId: cand._id, offeredRole: "Engineer", ctc: 100000, joiningDate: "2026-09-01", content: "x" });
+
+      const res = await request(app).get(`/api/candidates/${cand._id}`).set(authHeader(reg.body.token));
+      expect(res.status).toBe(200);
+      expect(res.body.candidate.fullName).toBe("Cand");
+      expect(res.body.candidate.jobId.title).toBeDefined();
+      expect(res.body.timeline.length).toBe(1);
+      expect(res.body.timeline[0].toStage).toBe("Screening");
+      expect(res.body.offers.length).toBe(1);
+      expect(Array.isArray(res.body.interviews)).toBe(true);
+    });
+
+    it("404s for a candidate in another tenant", async () => {
+      const regA = await registerCompany();
+      const job = await createJob(regA.body.token);
+      const cand = await createCandidate(regA.body.token, job._id);
+      const regB = await registerCompany({ companyName: "Other", email: "admin@otherp.com" });
+
+      const res = await request(app).get(`/api/candidates/${cand._id}`).set(authHeader(regB.body.token));
+      expect(res.status).toBe(404);
+    });
+  });
+
   describe("unified search (TOS-015)", () => {
     it("finds candidates and jobs across the tenant, scoped to the tenant", async () => {
       const reg = await registerCompany();

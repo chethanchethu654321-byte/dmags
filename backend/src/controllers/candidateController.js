@@ -1,5 +1,8 @@
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
+const PipelineEntry = require("../models/PipelineEntry");
+const Interview = require("../models/Interview");
+const OfferLetter = require("../models/OfferLetter");
 const { calculateCandidateScore } = require("../services/aiScoring");
 const { releaseCapacity } = require("../services/planLimits");
 const { extractResumeText } = require("../services/resumeExtract");
@@ -62,6 +65,29 @@ const listCandidates = async (req, res) => {
     .limit(limit)
     .lean();
   return res.json({ page, limit, data: candidates });
+};
+
+/**
+ * Candidate profile aggregate: the candidate plus its full timeline (stage
+ * history, interviews, offers) in one tenant-scoped call for the profile page.
+ */
+const getCandidateProfile = async (req, res) => {
+  const companyId = req.user.companyId;
+  const candidate = await Candidate.findOne({ _id: req.params.id, companyId })
+    .populate("jobId", "title status department")
+    .lean();
+  if (!candidate) return res.status(404).json({ message: "Candidate not found" });
+
+  const [timeline, interviews, offers] = await Promise.all([
+    PipelineEntry.find({ companyId, candidateId: candidate._id }).sort({ createdAt: -1 }).lean(),
+    Interview.find({ companyId, candidateId: candidate._id })
+      .sort({ scheduledAt: -1 })
+      .populate("interviewerId", "name email")
+      .lean(),
+    OfferLetter.find({ companyId, candidateId: candidate._id }).sort({ createdAt: -1 }).lean()
+  ]);
+
+  return res.json({ candidate, timeline, interviews, offers });
 };
 
 const bulkUploadCandidates = async (req, res) => {
@@ -154,6 +180,7 @@ const parseResumeFiles = async (req, res) => {
 module.exports = {
   createCandidate,
   listCandidates,
+  getCandidateProfile,
   bulkUploadCandidates,
   parseResumeFiles
 };

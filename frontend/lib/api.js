@@ -1,12 +1,30 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
-const getToken = () => (typeof window !== "undefined" ? localStorage.getItem("token") : "");
+// The access token lives ONLY in memory (module scope), never localStorage, so
+// an XSS payload cannot read it from persistent storage (TOS-013). It is lost on
+// full reload and re-hydrated from the httpOnly refresh cookie via refreshSession().
+let accessToken = null;
+
+export function setAccessToken(token) {
+  accessToken = token || null;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+const getToken = () => accessToken;
 
 // Single in-flight refresh shared by concurrent 401s so we rotate the refresh
 // token exactly once.
 let refreshPromise = null;
 
-async function tryRefreshSession() {
+/**
+ * Exchanges the httpOnly refresh cookie for a fresh in-memory access token.
+ * Returns the token, or null if there is no valid session. Also refreshes the
+ * cached (non-sensitive) user object for UX.
+ */
+export async function refreshSession() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -17,8 +35,10 @@ async function tryRefreshSession() {
         if (!response.ok) return null;
         const data = await response.json().catch(() => null);
         if (!data || !data.token) return null;
-        localStorage.setItem("token", data.token);
-        if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
+        setAccessToken(data.token);
+        if (data.user && typeof window !== "undefined") {
+          localStorage.setItem("user", JSON.stringify(data.user));
+        }
         return data.token;
       } catch {
         return null;
@@ -44,12 +64,18 @@ async function authorizedFetch(path, options = {}) {
       }
     });
 
+  // On reload the in-memory token is gone; hydrate from the refresh cookie once
+  // before the first call so we don't force an unnecessary 401 round-trip.
+  const isAuthPath = path.startsWith("/auth/");
+  if (!getToken() && !isAuthPath && typeof window !== "undefined") {
+    await refreshSession();
+  }
+
   let response = await doFetch(getToken());
 
   // Access tokens are short-lived; on 401 try one silent refresh and retry.
-  const isAuthPath = path.startsWith("/auth/");
   if (response.status === 401 && !isAuthPath && typeof window !== "undefined") {
-    const newToken = await tryRefreshSession();
+    const newToken = await refreshSession();
     if (newToken) {
       response = await doFetch(newToken);
     }

@@ -32,6 +32,11 @@ Run locally: `cd backend && npm test`
 - **Interview correctness:** `interviewerId` and `jobId` are validated as tenant records; conflict detection compares UTC instants.
 - **Job lifecycle:** deleting a job with candidates is blocked (`409 JOB_HAS_REFERENCES`) unless `?force=true`; a deleted job releases its plan slot.
 - **Unified search:** `GET /api/search?q=` searches candidates/jobs/employees server-side across the whole tenant (replaces the old client-side 50-row filter).
+- **Candidate profile:** `GET /api/candidates/:id` returns the candidate plus its full timeline (stage history, interviews, offers); the `/dashboard/candidate/[id]` page renders it.
+
+## Session security
+
+- The access token is held **in memory only** (never localStorage) and re-hydrated from the httpOnly refresh cookie on load (`AuthGuard` → `refreshSession()`), so an XSS payload cannot read it from persistent storage (TOS-013).
 
 ## Security (Phase 3)
 

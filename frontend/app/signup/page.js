@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
+import { setAccessToken } from "@/lib/api";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function SignupPage() {
       if (!res.ok) {
         throw new Error(data.message || "Signup failed");
       }
-      localStorage.setItem("token", data.token);
+      setAccessToken(data.token); // in-memory only (TOS-013)
       localStorage.setItem("user", JSON.stringify(data.user));
       if (data.company) {
         localStorage.setItem("company", JSON.stringify(data.company));

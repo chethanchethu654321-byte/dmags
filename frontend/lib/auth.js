@@ -27,6 +27,8 @@ export function getCompany() {
   }
 }
 
+import { setAccessToken } from "./api";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
 export function clearSession() {
@@ -34,7 +36,8 @@ export function clearSession() {
   // Best-effort server-side revocation of the refresh-token cookie; local
   // cleanup must not wait on (or fail with) the network.
   fetch(`${API_URL}/auth/logout`, { method: "POST", credentials: "include" }).catch(() => {});
-  localStorage.removeItem("token");
+  setAccessToken(null); // drop the in-memory access token
+  localStorage.removeItem("token"); // clear any legacy token from older sessions
   localStorage.removeItem("user");
   localStorage.removeItem("company");
 }

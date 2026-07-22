@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, setAccessToken } from "@/lib/api";
 import { roleRoutes } from "@/lib/auth";
 
 export default function LoginPage() {
@@ -27,7 +27,7 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify(body)
       });
-      localStorage.setItem("token", data.token);
+      setAccessToken(data.token); // in-memory only (TOS-013)
       localStorage.setItem("user", JSON.stringify(data.user));
       if (data.company) {
         localStorage.setItem("company", JSON.stringify(data.company));
