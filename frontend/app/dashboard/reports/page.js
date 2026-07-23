@@ -142,7 +142,7 @@ export default function ReportsPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-slate-400">No exits recorded.</p>
+                <p className="mt-2 text-slate-500">No exits recorded.</p>
               )}
             </div>
           ) : (

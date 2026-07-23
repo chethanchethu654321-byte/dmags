@@ -18,7 +18,9 @@ function getProbePathForHref(href) {
   if (basePath === "/dashboard/billing") return "/billing/state";
   if (basePath === "/dashboard/settings") {
     if (anchor === "audit") return "/audit/logs?limit=1";
-    if (anchor === "users-roles") return "/company/users";
+    // "users-roles" has no GET endpoint to probe (users are created via POST
+    // /company/users); probing it 404s on every dashboard load (QA-003).
+    if (anchor === "users-roles") return null;
     return "/company/profile";
   }
 
@@ -30,7 +32,7 @@ function getProbePathForHref(href) {
   }
 
   if (basePath === "/dashboard/hr") {
-    if (anchor === "attendance") return "/attendance";
+    if (anchor === "attendance") return null; // no list endpoint to probe (QA-003)
     if (anchor === "leaves") return "/leaves";
     if (anchor === "holidays") return "/holidays";
     if (anchor === "shifts") return "/shifts";
@@ -52,7 +54,7 @@ function getProbePathForHref(href) {
 
   if (basePath === "/dashboard/employee") {
     if (anchor === "profile") return "/employees";
-    if (anchor === "attendance") return "/attendance";
+    if (anchor === "attendance") return null; // no list endpoint to probe (QA-003)
     if (anchor === "leaves") return "/leaves";
     if (anchor === "reimbursements") return "/reimbursements";
     if (anchor === "payslips") return "/payroll";
@@ -130,6 +132,15 @@ export default function DashboardShell({
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
+  // Every route otherwise shares the root layout's title, so screen-reader users
+  // and tab-switchers cannot tell pages apart (WCAG 2.4.2 Page Titled, QA-005).
+  // These pages are client components, so metadata export is unavailable.
+  useEffect(() => {
+    if (title && title !== PRODUCT_NAME) {
+      document.title = `${title} · ${PRODUCT_NAME}`;
+    }
+  }, [title]);
+
   useEffect(() => {
     let cancelled = false;
     const leafItems = [];
@@ -196,7 +207,9 @@ export default function DashboardShell({
                 <Link href={homeHref} className="text-lg font-semibold tracking-tight text-slate-900">
                   {PRODUCT_NAME}
                 </Link>
-                <p className="mt-1 text-xs text-slate-500">{companyName}</p>
+                {/* slate-500 on the slate-100 sidebar is 4.34:1 — below the
+                    4.5:1 minimum for this size (QA-009). */}
+                <p className="mt-1 text-xs text-slate-600">{companyName}</p>
               </div>
               <button
                 type="button"
@@ -216,11 +229,14 @@ export default function DashboardShell({
                       if (!visibleItems.length) return null;
                       return (
                         <div className="space-y-2">
-                          <p className="px-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{entry.label}</p>
+                          <p className="px-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">{entry.label}</p>
                           <div className="space-y-1">
                             {visibleItems.map((item) => (
                               <SidebarLink
-                                key={item.href}
+                                // Several labels intentionally share one href
+                                // (e.g. OKRs/Appraisals/Ratings). href alone is
+                                // not unique, so key on label+href (QA-004).
+                                key={`${item.label}::${item.href}`}
                                 href={item.href}
                                 label={item.label}
                                 pathname={pathname}

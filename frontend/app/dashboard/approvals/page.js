@@ -119,6 +119,7 @@ export default function ApprovalsPage() {
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <select
+                aria-label="Approval chain entity type"
                 className="rounded border p-2 text-xs"
                 value={chainForm.entityType}
                 onChange={(e) => setChainForm({ ...chainForm, entityType: e.target.value })}
@@ -132,6 +133,7 @@ export default function ApprovalsPage() {
               {chainForm.steps.map((s, i) => (
                 <select
                   key={i}
+                  aria-label={`Approver role for step ${i + 1}`}
                   className="rounded border p-2 text-xs"
                   value={s.approverRole}
                   onChange={(e) =>
@@ -162,7 +164,7 @@ export default function ApprovalsPage() {
                   {c.active ? "" : " (inactive)"}
                 </li>
               ))}
-              {!chains.length ? <li className="text-slate-400">No chains configured — approvals use the direct flow.</li> : null}
+              {!chains.length ? <li className="text-slate-500">No chains configured — approvals use the direct flow.</li> : null}
             </ul>
           </SectionBlock>
         ) : null}

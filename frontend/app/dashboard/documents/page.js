@@ -95,14 +95,14 @@ export default function DocumentsPage() {
 
         <SectionBlock title="Upload a document">
           <div className="grid gap-2 md:grid-cols-3">
-            <select className="rounded border p-2 text-sm" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <select aria-label="Document category" className="rounded border p-2 text-sm" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </select>
-            <select className="rounded border p-2 text-sm" value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })}>
+            <select aria-label="Link document to employee" className="rounded border p-2 text-sm" value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })}>
               <option value="">Not linked to an employee</option>
               {employees.map((e) => (
                 <option key={e._id} value={e._id}>
@@ -112,6 +112,7 @@ export default function DocumentsPage() {
             </select>
             <input
               type="file"
+              aria-label="Choose a document to upload"
               accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
               className="text-xs"
               onChange={(e) => setFile(e.target.files?.[0] || null)}

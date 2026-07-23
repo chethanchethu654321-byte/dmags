@@ -157,6 +157,15 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
+  // body-parser rejects malformed/oversized bodies with a tagged SyntaxError.
+  // Without this the request falls through to the 500 branch, reporting a client
+  // mistake as a server fault and polluting error monitoring (QA-001).
+  if (err.type === "entity.parse.failed" || (err instanceof SyntaxError && "body" in err)) {
+    return res.status(400).json({ message: "Malformed JSON in request body" });
+  }
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request body is too large" });
+  }
   if (err.name === "CastError") {
     return res.status(400).json({ message: "Invalid identifier format" });
   }

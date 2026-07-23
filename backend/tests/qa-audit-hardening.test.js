@@ -1,0 +1,84 @@
+/**
+ * Regression tests for defects found in the pre-production QA audit.
+ * Each case previously returned 500 (an unhandled exception) for what is really
+ * a malformed client request.
+ */
+const request = require("supertest");
+const { connectTestDb, clearTestDb, closeTestDb } = require("./helpers/testDb");
+const app = require("../src/app");
+
+describe("QA audit hardening", () => {
+  beforeAll(async () => {
+    process.env.JWT_SECRET = "qa-secret";
+    await connectTestDb();
+  });
+  afterAll(async () => {
+    await closeTestDb();
+  });
+  afterEach(async () => {
+    await clearTestDb();
+  });
+
+  const signup = async () => {
+    const email = `qa-audit-${Date.now()}@example.test`;
+    const res = await request(app)
+      .post("/api/auth/register-company-admin")
+      .send({ companyName: "QA Audit Co", adminName: "QA Admin", email, password: "Password123abc" });
+    expect(res.status).toBe(201);
+    return { email, token: res.body.token };
+  };
+
+  describe("QA-001: malformed request bodies return 400, not 500", () => {
+    it("rejects syntactically invalid JSON with 400", async () => {
+      const { token } = await signup();
+      const res = await request(app)
+        .post("/api/employees")
+        .set("Authorization", `Bearer ${token}`)
+        .set("Content-Type", "application/json")
+        .send('{"fullName": ');
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/malformed json/i);
+    });
+
+    it.each([
+      ["null literal", "null"],
+      ["bare string", '"hello"']
+    ])("rejects a %s body with 400", async (_label, body) => {
+      const { token } = await signup();
+      const res = await request(app)
+        .post("/api/employees")
+        .set("Authorization", `Bearer ${token}`)
+        .set("Content-Type", "application/json")
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(res.status).not.toBe(500);
+    });
+  });
+
+  describe("QA-002: non-string credentials are rejected before reaching Mongo", () => {
+    it.each([
+      ["query-operator object", { email: { $ne: null }, password: { $ne: null } }],
+      ["array email", { email: ["a@b.test"], password: "Password123abc" }],
+      ["numeric email", { email: 12345, password: "Password123abc" }]
+    ])("rejects %s with 400 and issues no token", async (_label, payload) => {
+      await signup();
+      const res = await request(app).post("/api/auth/login").send(payload);
+      expect(res.status).toBe(400);
+      expect(res.body.token).toBeUndefined();
+    });
+
+    it("still authenticates a valid credential pair", async () => {
+      const { email } = await signup();
+      const res = await request(app).post("/api/auth/login").send({ email, password: "Password123abc" });
+      expect(res.status).toBe(200);
+      expect(res.body.token).toEqual(expect.any(String));
+    });
+
+    it("still rejects a wrong password with 401", async () => {
+      const { email } = await signup();
+      const res = await request(app).post("/api/auth/login").send({ email, password: "WrongPassword123" });
+      expect(res.status).toBe(401);
+      expect(res.body.token).toBeUndefined();
+    });
+  });
+});

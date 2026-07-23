@@ -9,7 +9,7 @@ export default function GlobalError({ error, reset }) {
       <p className="mt-2 max-w-md text-sm text-slate-600">
         An unexpected error occurred while loading this page. You can try again, or head back to your dashboard.
       </p>
-      {error?.digest ? <p className="mt-2 text-xs text-slate-400">Reference: {error.digest}</p> : null}
+      {error?.digest ? <p className="mt-2 text-xs text-slate-500">Reference: {error.digest}</p> : null}
       <div className="mt-6 flex gap-3">
         <button
           type="button"

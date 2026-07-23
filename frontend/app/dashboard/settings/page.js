@@ -175,12 +175,13 @@ export default function SettingsPage() {
           <h2 className="text-lg font-semibold text-slate-900">Company profile</h2>
           <form onSubmit={saveProfile} className="mt-4 max-w-lg space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Company name</label>
-              <input className="input-field" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} required />
+              <label htmlFor="set-company-name" className="mb-1 block text-xs font-medium text-slate-700">Company name</label>
+              <input id="set-company-name" className="input-field" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Billing email</label>
+              <label htmlFor="set-billing-email" className="mb-1 block text-xs font-medium text-slate-700">Billing email</label>
               <input
+                id="set-billing-email"
                 className="input-field"
                 type="email"
                 value={profile.billingEmail}
@@ -214,16 +215,17 @@ export default function SettingsPage() {
           ) : null}
           <form onSubmit={inviteTeammate} className="mt-4 max-w-lg space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Full name</label>
-              <input className="input-field" value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} required />
+              <label htmlFor="set-invite-name" className="mb-1 block text-xs font-medium text-slate-700">Full name</label>
+              <input id="set-invite-name" className="input-field" value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Work email</label>
-              <input className="input-field" type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} required />
+              <label htmlFor="set-invite-email" className="mb-1 block text-xs font-medium text-slate-700">Work email</label>
+              <input id="set-invite-email" className="input-field" type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Temporary password</label>
+              <label htmlFor="set-invite-password" className="mb-1 block text-xs font-medium text-slate-700">Temporary password</label>
               <input
+                id="set-invite-password"
                 className="input-field"
                 type="password"
                 value={invite.password}
@@ -236,7 +238,7 @@ export default function SettingsPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Role</label>
-              <select className="input-field" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })} required>
+              <select aria-label="Role for new user" className="input-field" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })} required>
                 <option value="Admin">Admin — billing, settings, everything</option>
                 <option value="HR">HR — people operations, hire from candidates, policies</option>
                 <option value="Recruiter">Recruiter — jobs, candidates, pipeline, interviews</option>

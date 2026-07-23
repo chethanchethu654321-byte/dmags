@@ -118,7 +118,7 @@ export default function PlatformPage() {
       <div className="min-h-screen bg-slate-950 px-4 py-16">
         <div className="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8">
           <h1 className="text-xl font-bold text-white">TalentOS platform console</h1>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-slate-500">
             Internal operator area. Enter the platform admin key configured on the API server. It is exchanged for a
             short-lived session and never stored in your browser.
           </p>
@@ -152,7 +152,7 @@ export default function PlatformPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-white">Platform console</h1>
-            <p className="text-sm text-slate-400">{total} tenant workspace(s)</p>
+            <p className="text-sm text-slate-500">{total} tenant workspace(s)</p>
           </div>
           <div className="flex items-center gap-3">
             <input
@@ -166,7 +166,7 @@ export default function PlatformPage() {
             />
             <button
               type="button"
-              className="text-sm font-semibold text-slate-400 hover:text-white"
+              className="text-sm font-semibold text-slate-500 hover:text-white"
               onClick={() => setToken("")}
             >
               Lock console
@@ -257,7 +257,7 @@ export default function PlatformPage() {
           </table>
         </div>
 
-        <div className="mt-4 flex items-center justify-between text-sm text-slate-400">
+        <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
           <button
             type="button"
             disabled={page <= 1}

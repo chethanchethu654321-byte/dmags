@@ -97,12 +97,13 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright smoke suite
+      - name: Run Playwright smoke + accessibility suites
         working-directory: frontend
         env:
           CI: "true"
         # Playwright's webServer boots the API (in-memory Mongo) and the Next dev
-        # server, runs the smoke specs, then tears both down.
+        # server, runs the specs, then tears both down. The a11y suite fails the
+        # build on any WCAG 2.1 A/AA violation.
         run: npm run test:e2e
 
       - name: Upload Playwright report

@@ -111,7 +111,7 @@ export default function CandidateProfilePage() {
                           <span className="font-medium">{t.fromStage}</span> → <span className="font-medium">{t.toStage}</span>
                         </p>
                         {t.note ? <p className="text-slate-500">{t.note}</p> : null}
-                        <p className="text-xs text-slate-400">{fmt(t.createdAt)}</p>
+                        <p className="text-xs text-slate-500">{fmt(t.createdAt)}</p>
                       </div>
                     </li>
                   ))}

@@ -45,8 +45,9 @@ export default function ForgotPasswordPage() {
           </p>
           <form onSubmit={onSubmit} className="mt-8 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+              <label htmlFor="fp-email" className="mb-1 block text-xs font-medium text-slate-700">Email</label>
               <input
+                id="fp-email"
                 className="input-field"
                 type="email"
                 required
@@ -56,8 +57,9 @@ export default function ForgotPasswordPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Workspace slug (optional)</label>
+              <label htmlFor="fp-workspace" className="mb-1 block text-xs font-medium text-slate-700">Workspace slug (optional)</label>
               <input
+                id="fp-workspace"
                 className="input-field"
                 value={form.workspaceSlug}
                 onChange={(e) => setForm({ ...form, workspaceSlug: e.target.value })}

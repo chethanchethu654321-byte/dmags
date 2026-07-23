@@ -156,7 +156,7 @@ export default function SecurityPage() {
             <div className="space-y-2 text-xs">
               <p className="text-slate-600">Add this secret to your authenticator app (Google Authenticator, Authy, 1Password):</p>
               <p className="break-all rounded bg-slate-100 px-2 py-1 font-mono">{mfaSetup.secret}</p>
-              <p className="break-all text-slate-400">{mfaSetup.otpauthUri}</p>
+              <p className="break-all text-slate-500">{mfaSetup.otpauthUri}</p>
               <input className="rounded border p-2" placeholder="6-digit code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
               <button className="ml-2 rounded bg-slate-900 px-3 py-2 text-white" onClick={enableMfa}>Confirm & enable</button>
             </div>
@@ -181,7 +181,7 @@ export default function SecurityPage() {
               <p className="mb-2 text-xs text-slate-500">Programmatic access to the read API at <code>/api/v1</code>.</p>
               <div className="flex flex-wrap gap-2">
                 <input className="flex-1 rounded border p-2 text-xs" placeholder="Key name" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-                <select className="rounded border p-2 text-xs" value={keyScope} onChange={(e) => setKeyScope(e.target.value)}>
+                <select aria-label="API key scope" className="rounded border p-2 text-xs" value={keyScope} onChange={(e) => setKeyScope(e.target.value)}>
                   <option value="read">read</option>
                   <option value="read_write">read_write (SCIM)</option>
                 </select>
@@ -197,7 +197,7 @@ export default function SecurityPage() {
                     {!k.revokedAt ? <button className="text-rose-600" onClick={() => revokeKey(k._id)}>Revoke</button> : null}
                   </li>
                 ))}
-                {!keys.length ? <li className="text-slate-400">No API keys.</li> : null}
+                {!keys.length ? <li className="text-slate-500">No API keys.</li> : null}
               </ul>
             </SectionBlock>
 
@@ -205,7 +205,7 @@ export default function SecurityPage() {
               <p className="mb-2 text-xs text-slate-500">Receive HMAC-signed events (candidate.created, offer.accepted, …). Choose Slack/Teams for an incoming-webhook message.</p>
               <div className="flex flex-wrap gap-2">
                 <input className="flex-1 rounded border p-2 text-xs" placeholder="https://…" value={hookForm.url} onChange={(e) => setHookForm({ ...hookForm, url: e.target.value })} />
-                <select className="rounded border p-2 text-xs" value={hookForm.kind} onChange={(e) => setHookForm({ ...hookForm, kind: e.target.value })}>
+                <select aria-label="Webhook type" className="rounded border p-2 text-xs" value={hookForm.kind} onChange={(e) => setHookForm({ ...hookForm, kind: e.target.value })}>
                   <option value="generic">Generic (signed)</option>
                   <option value="slack">Slack / Teams</option>
                 </select>
@@ -221,7 +221,7 @@ export default function SecurityPage() {
                     <button className="text-rose-600" onClick={() => deleteHook(h._id)}>Delete</button>
                   </li>
                 ))}
-                {!hooks.length ? <li className="text-slate-400">No webhooks.</li> : null}
+                {!hooks.length ? <li className="text-slate-500">No webhooks.</li> : null}
               </ul>
             </SectionBlock>
 

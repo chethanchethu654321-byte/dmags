@@ -129,6 +129,7 @@ export default function PayrollPage() {
         <SectionBlock title="Run payroll for an employee">
           <div className="grid gap-2 md:grid-cols-2">
             <select
+              aria-label="Employee"
               className="rounded border p-2 text-sm"
               value={form.employeeId}
               onChange={(e) => setForm({ ...form, employeeId: e.target.value })}

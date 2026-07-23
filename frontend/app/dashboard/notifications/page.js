@@ -75,7 +75,7 @@ export default function NotificationsPage() {
                     <div>
                       <p className="font-semibold text-slate-800">{n.title}</p>
                       {n.body ? <p className="mt-0.5 text-slate-600">{n.body}</p> : null}
-                      <p className="mt-1 text-[11px] text-slate-400">{new Date(n.createdAt).toLocaleString()}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">{new Date(n.createdAt).toLocaleString()}</p>
                     </div>
                     {!n.readAt ? (
                       <button className="shrink-0 text-[11px] font-semibold text-indigo-600" onClick={() => markRead(n._id)}>

@@ -127,19 +127,19 @@ export default function StaffingPage() {
               {clients.map((cl) => (
                 <li key={cl._id} className="rounded border border-slate-100 bg-slate-50/70 px-2 py-1">{cl.name}</li>
               ))}
-              {!clients.length ? <li className="text-slate-400">No clients yet.</li> : null}
+              {!clients.length ? <li className="text-slate-500">No clients yet.</li> : null}
             </ul>
           </SectionBlock>
 
           <SectionBlock title="Deploy a consultant">
             <div className="space-y-2">
-              <select className="w-full rounded border p-2 text-xs" value={placementForm.employeeId} onChange={(e) => setPlacementForm({ ...placementForm, employeeId: e.target.value })}>
+              <select aria-label="Consultant" className="w-full rounded border p-2 text-xs" value={placementForm.employeeId} onChange={(e) => setPlacementForm({ ...placementForm, employeeId: e.target.value })}>
                 <option value="">Consultant…</option>
                 {consultants.map((c) => (
                   <option key={c._id} value={c._id}>{c.userId?.name || c.employeeCode} ({c.employmentType})</option>
                 ))}
               </select>
-              <select className="w-full rounded border p-2 text-xs" value={placementForm.clientId} onChange={(e) => setPlacementForm({ ...placementForm, clientId: e.target.value })}>
+              <select aria-label="Client" className="w-full rounded border p-2 text-xs" value={placementForm.clientId} onChange={(e) => setPlacementForm({ ...placementForm, clientId: e.target.value })}>
                 <option value="">Client…</option>
                 {clients.map((cl) => (
                   <option key={cl._id} value={cl._id}>{cl.name}</option>
@@ -149,7 +149,7 @@ export default function StaffingPage() {
               <div className="grid grid-cols-3 gap-2">
                 <input className="rounded border p-2 text-xs" type="number" placeholder="Bill rate" value={placementForm.billRate} onChange={(e) => setPlacementForm({ ...placementForm, billRate: e.target.value })} />
                 <input className="rounded border p-2 text-xs" type="number" placeholder="Pay rate" value={placementForm.payRate} onChange={(e) => setPlacementForm({ ...placementForm, payRate: e.target.value })} />
-                <input className="rounded border p-2 text-xs" type="date" value={placementForm.startDate} onChange={(e) => setPlacementForm({ ...placementForm, startDate: e.target.value })} />
+                <input aria-label="Placement start date" className="rounded border p-2 text-xs" type="date" value={placementForm.startDate} onChange={(e) => setPlacementForm({ ...placementForm, startDate: e.target.value })} />
               </div>
               <button className="rounded bg-slate-900 px-3 py-2 text-xs text-white" onClick={addPlacement}>Create placement</button>
             </div>
@@ -204,21 +204,21 @@ export default function StaffingPage() {
                   {c.userId?.name || c.employeeCode} · {c.employmentType}
                 </li>
               ))}
-              {!bench.length ? <li className="text-slate-400">No consultants on the bench.</li> : null}
+              {!bench.length ? <li className="text-slate-500">No consultants on the bench.</li> : null}
             </ul>
           </SectionBlock>
 
           <SectionBlock title="Log timesheet">
             <div className="space-y-2">
-              <select className="w-full rounded border p-2 text-xs" value={tsForm.placementId} onChange={(e) => setTsForm({ ...tsForm, placementId: e.target.value })}>
+              <select aria-label="Placement" className="w-full rounded border p-2 text-xs" value={tsForm.placementId} onChange={(e) => setTsForm({ ...tsForm, placementId: e.target.value })}>
                 <option value="">Placement…</option>
                 {placements.filter((p) => p.status === "Active").map((p) => (
                   <option key={p._id} value={p._id}>{consultantName(p)} @ {p.clientId?.name}</option>
                 ))}
               </select>
               <div className="grid grid-cols-3 gap-2">
-                <input className="rounded border p-2 text-xs" type="date" value={tsForm.periodStart} onChange={(e) => setTsForm({ ...tsForm, periodStart: e.target.value })} />
-                <input className="rounded border p-2 text-xs" type="date" value={tsForm.periodEnd} onChange={(e) => setTsForm({ ...tsForm, periodEnd: e.target.value })} />
+                <input aria-label="Timesheet period start" className="rounded border p-2 text-xs" type="date" value={tsForm.periodStart} onChange={(e) => setTsForm({ ...tsForm, periodStart: e.target.value })} />
+                <input aria-label="Timesheet period end" className="rounded border p-2 text-xs" type="date" value={tsForm.periodEnd} onChange={(e) => setTsForm({ ...tsForm, periodEnd: e.target.value })} />
                 <input className="rounded border p-2 text-xs" type="number" placeholder="Hours" value={tsForm.hours} onChange={(e) => setTsForm({ ...tsForm, hours: e.target.value })} />
               </div>
               <button className="rounded bg-slate-900 px-3 py-2 text-xs text-white" onClick={addTimesheet}>Add timesheet</button>

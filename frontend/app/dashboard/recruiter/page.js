@@ -641,6 +641,7 @@ export default function RecruiterDashboard() {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Step 1 — Select requirement</p>
               <label className="mt-2 block text-xs font-medium text-slate-700">Active job</label>
               <select
+                aria-label="Job"
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 text-sm"
                 value={selectedJobId}
                 onChange={(e) => setSelectedJobId(e.target.value)}
@@ -827,7 +828,7 @@ export default function RecruiterDashboard() {
                   <ValidatedInput placeholder="Candidate ID" value={interviewForm.candidateId} error={interviewErrors.candidateId} onChange={(e) => setInterviewForm({ ...interviewForm, candidateId: e.target.value })} />
                   <ValidatedInput placeholder="Job ID" value={interviewForm.jobId} error={interviewErrors.jobId} onChange={(e) => setInterviewForm({ ...interviewForm, jobId: e.target.value })} />
                   <ValidatedInput placeholder="Interviewer User ID" value={interviewForm.interviewerId} error={interviewErrors.interviewerId} onChange={(e) => setInterviewForm({ ...interviewForm, interviewerId: e.target.value })} />
-                  <ValidatedInput type="datetime-local" value={interviewForm.scheduledAt} error={interviewErrors.scheduledAt} onChange={(e) => setInterviewForm({ ...interviewForm, scheduledAt: e.target.value })} />
+                  <ValidatedInput type="datetime-local" aria-label="Interview date and time" value={interviewForm.scheduledAt} error={interviewErrors.scheduledAt} onChange={(e) => setInterviewForm({ ...interviewForm, scheduledAt: e.target.value })} />
                   <ValidatedInput placeholder="Meeting Link" value={interviewForm.meetingLink} onChange={(e) => setInterviewForm({ ...interviewForm, meetingLink: e.target.value })} />
                   <button disabled={!canManageAts} className="rounded bg-slate-900 p-2 text-xs text-white disabled:opacity-40" onClick={createInterview}>
                     Schedule Interview
@@ -871,7 +872,7 @@ export default function RecruiterDashboard() {
                   <ValidatedInput placeholder="Candidate ID" value={offerForm.candidateId} error={offerErrors.candidateId} onChange={(e) => setOfferForm({ ...offerForm, candidateId: e.target.value })} />
                   <ValidatedInput placeholder="Offered Role" value={offerForm.offeredRole} error={offerErrors.offeredRole} onChange={(e) => setOfferForm({ ...offerForm, offeredRole: e.target.value })} />
                   <ValidatedInput placeholder="CTC" value={offerForm.ctc} error={offerErrors.ctc} onChange={(e) => setOfferForm({ ...offerForm, ctc: e.target.value })} />
-                  <ValidatedInput type="date" value={offerForm.joiningDate} error={offerErrors.joiningDate} onChange={(e) => setOfferForm({ ...offerForm, joiningDate: e.target.value })} />
+                  <ValidatedInput type="date" aria-label="Joining date" value={offerForm.joiningDate} error={offerErrors.joiningDate} onChange={(e) => setOfferForm({ ...offerForm, joiningDate: e.target.value })} />
                   <textarea className="rounded border p-2 text-xs md:col-span-2" placeholder="Offer content" value={offerForm.content} onChange={(e) => setOfferForm({ ...offerForm, content: e.target.value })} />
                   <button disabled={!canManageAts} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createOffer}>
                     Create Offer Letter
@@ -1074,7 +1075,7 @@ export default function RecruiterDashboard() {
         </SectionBlock>
 
         <SectionBlock title="Bulk candidate upload (JSON)" rightSlot={<span className="text-xs text-slate-500">Advanced</span>}>
-          <textarea className="h-40 w-full rounded border p-2 text-xs" value={bulkRaw} onChange={(e) => setBulkRaw(e.target.value)} />
+          <textarea aria-label="Bulk candidate JSON" className="h-40 w-full rounded border p-2 text-xs" value={bulkRaw} onChange={(e) => setBulkRaw(e.target.value)} />
           <div className="mt-2 flex items-center gap-2">
             <button disabled={!canManageAts} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={runBulkUpload}>
               Upload

@@ -82,8 +82,9 @@ export default function LoginPage() {
           {challenge ? (
             <form onSubmit={onVerifyMfa} className="mt-8 space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Two-factor code</label>
+                <label htmlFor="login-mfa" className="mb-1 block text-xs font-medium text-slate-700">Two-factor code</label>
                 <input
+                  id="login-mfa"
                   className="input-field"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -113,8 +114,9 @@ export default function LoginPage() {
           ) : (
           <form onSubmit={onSubmit} className="mt-8 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Workspace slug (optional)</label>
+              <label htmlFor="login-workspace" className="mb-1 block text-xs font-medium text-slate-700">Workspace slug (optional)</label>
               <input
+                id="login-workspace"
                 className="input-field"
                 value={form.workspaceSlug}
                 onChange={(e) => setForm({ ...form, workspaceSlug: e.target.value })}
@@ -123,8 +125,9 @@ export default function LoginPage() {
               <p className="mt-1 text-xs text-slate-500">Shown after signup and in Settings. Required if your email exists on more than one tenant.</p>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+              <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-slate-700">Email</label>
               <input
+                id="login-email"
                 className="input-field"
                 type="email"
                 required
@@ -134,8 +137,9 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
+              <label htmlFor="login-password" className="mb-1 block text-xs font-medium text-slate-700">Password</label>
               <input
+                id="login-password"
                 className="input-field"
                 type="password"
                 required

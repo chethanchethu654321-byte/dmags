@@ -181,7 +181,10 @@ const registerCompanyAdmin = async (req, res) => {
 const login = async (req, res) => {
   try {
     const { email, password, companyId, workspaceSlug } = req.body;
-    if (!email || !password) {
+    // Must be strings: a JSON object here (e.g. {"$ne":null}) is truthy and would
+    // otherwise reach .toLowerCase() and throw a 500. Rejecting non-strings also
+    // stops query-operator payloads reaching Mongo at all (QA-002).
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return res.status(400).json({ message: "email and password are required" });
     }
 

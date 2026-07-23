@@ -153,9 +153,9 @@ export default function PeoplePage() {
                       <li key={t._id} className="flex items-center justify-between rounded border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs">
                         <label className="flex items-center gap-2">
                           <input type="checkbox" checked={t.status === "Done"} onChange={() => toggleTask(t)} />
-                          <span className={t.status === "Done" ? "text-slate-400 line-through" : "text-slate-800"}>{t.title}</span>
+                          <span className={t.status === "Done" ? "text-slate-500 line-through" : "text-slate-800"}>{t.title}</span>
                         </label>
-                        {t.dueDate ? <span className="text-slate-400">due {new Date(t.dueDate).toLocaleDateString()}</span> : null}
+                        {t.dueDate ? <span className="text-slate-500">due {new Date(t.dueDate).toLocaleDateString()}</span> : null}
                       </li>
                     ))}
                     {!tasks.length ? <li className="text-xs text-slate-500">No onboarding tasks yet.</li> : null}

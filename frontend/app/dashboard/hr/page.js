@@ -174,7 +174,7 @@ export default function HRDashboard() {
         safe("/shifts", []),
         safe("/policies", null),
         safe("/employees", { data: [] }),
-        safe("/attendance", { data: [] }),
+        Promise.resolve({ data: [] }), // no list endpoint; GET /attendance 404s (QA-003)
         safe("/jobs", { data: [] }),
         safe("/pipeline", []),
         safe("/interviews", { data: [] }),
@@ -468,7 +468,7 @@ export default function HRDashboard() {
           </SectionBlock>
         </div>
 
-        <div id="employee-onboarding">
+        <div id="employee-onboarding" className="min-w-0">
           <SectionBlock title="Employee onboarding & workforce type">
             <p className="mb-4 text-sm text-slate-600">
               Add people who already work for your organization, import a list, or convert a hired candidate after the offer is accepted. Internal employees are on your payroll;
@@ -528,13 +528,14 @@ export default function HRDashboard() {
                       <ValidatedInput placeholder="Full legal name" value={manualForm.fullName} error={manualErrors.fullName} onChange={(e) => setManualForm({ ...manualForm, fullName: e.target.value })} />
                       <ValidatedInput placeholder="Work email (login)" value={manualForm.email} error={manualErrors.email} onChange={(e) => setManualForm({ ...manualForm, email: e.target.value })} />
                       <ValidatedInput placeholder="Employee code" value={manualForm.employeeCode} error={manualErrors.employeeCode} onChange={(e) => setManualForm({ ...manualForm, employeeCode: e.target.value })} />
-                      <ValidatedInput type="date" value={manualForm.joinDate} error={manualErrors.joinDate} onChange={(e) => setManualForm({ ...manualForm, joinDate: e.target.value })} />
+                      <ValidatedInput type="date" aria-label="Join date" value={manualForm.joinDate} error={manualErrors.joinDate} onChange={(e) => setManualForm({ ...manualForm, joinDate: e.target.value })} />
                       <ValidatedInput placeholder="Designation" value={manualForm.designation} onChange={(e) => setManualForm({ ...manualForm, designation: e.target.value })} />
                       <ValidatedInput placeholder="Department" value={manualForm.department} onChange={(e) => setManualForm({ ...manualForm, department: e.target.value })} />
                       <ValidatedInput placeholder="Salary (number)" value={manualForm.salary} onChange={(e) => setManualForm({ ...manualForm, salary: e.target.value })} />
                       <div>
                         <label className="mb-1 block text-xs font-medium text-slate-600">Employment type (required)</label>
                         <select
+                          aria-label="Employment type"
                           className="input-field w-full text-sm"
                           value={manualForm.employmentType}
                           onChange={(e) => setManualForm({ ...manualForm, employmentType: e.target.value })}
@@ -643,6 +644,7 @@ export default function HRDashboard() {
                     <label className="mb-1 block text-xs font-medium text-slate-600">Candidate from accepted offer</label>
                     <select
                       className="input-field w-full text-sm"
+                      aria-label="Accepted offer candidate"
                       value={hireForm.candidateId}
                       onChange={(e) => setHireForm({ ...hireForm, candidateId: e.target.value })}
                     >
@@ -661,7 +663,7 @@ export default function HRDashboard() {
                   </div>
                   <div className="grid gap-2 md:grid-cols-2">
                     <ValidatedInput placeholder="Employee code" value={hireForm.employeeCode} error={hireErrors.employeeCode} onChange={(e) => setHireForm({ ...hireForm, employeeCode: e.target.value })} />
-                    <ValidatedInput type="date" value={hireForm.joinDate} error={hireErrors.joinDate} onChange={(e) => setHireForm({ ...hireForm, joinDate: e.target.value })} />
+                    <ValidatedInput type="date" aria-label="Join date" value={hireForm.joinDate} error={hireErrors.joinDate} onChange={(e) => setHireForm({ ...hireForm, joinDate: e.target.value })} />
                     <ValidatedInput placeholder="Designation" value={hireForm.designation} onChange={(e) => setHireForm({ ...hireForm, designation: e.target.value })} />
                     <ValidatedInput placeholder="Department" value={hireForm.department} onChange={(e) => setHireForm({ ...hireForm, department: e.target.value })} />
                     <ValidatedInput placeholder="Salary (number)" value={hireForm.salary} onChange={(e) => setHireForm({ ...hireForm, salary: e.target.value })} />
@@ -669,6 +671,7 @@ export default function HRDashboard() {
                       <label className="mb-1 block text-xs font-medium text-slate-600">Employment type (required)</label>
                       <select
                         className="input-field w-full text-sm"
+                        aria-label="Employment type for new hire"
                         value={hireForm.employmentType}
                         onChange={(e) => setHireForm({ ...hireForm, employmentType: e.target.value })}
                       >
@@ -687,8 +690,8 @@ export default function HRDashboard() {
                       <ValidatedInput placeholder="Vendor company" value={staffingFormConvert.vendorCompany} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, vendorCompany: e.target.value })} />
                       <ValidatedInput placeholder="Deployment status" value={staffingFormConvert.deploymentStatus} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, deploymentStatus: e.target.value })} />
                       <ValidatedInput placeholder="Working location" value={staffingFormConvert.workLocation} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, workLocation: e.target.value })} />
-                      <ValidatedInput type="date" value={staffingFormConvert.contractStart} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractStart: e.target.value })} />
-                      <ValidatedInput type="date" value={staffingFormConvert.contractEnd} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractEnd: e.target.value })} />
+                      <ValidatedInput type="date" aria-label="Contract start" value={staffingFormConvert.contractStart} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractStart: e.target.value })} />
+                      <ValidatedInput type="date" aria-label="Contract end" value={staffingFormConvert.contractEnd} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, contractEnd: e.target.value })} />
                       <ValidatedInput placeholder="Billing rate (client)" value={staffingFormConvert.billingRate} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, billingRate: e.target.value })} />
                       <ValidatedInput placeholder="Payout / salary to employee" value={staffingFormConvert.payoutSalary} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, payoutSalary: e.target.value })} />
                       <ValidatedInput placeholder="Margin / profit note (placeholder)" value={staffingFormConvert.marginNote} onChange={(e) => setStaffingFormConvert({ ...staffingFormConvert, marginNote: e.target.value })} />
@@ -720,13 +723,13 @@ export default function HRDashboard() {
           </SectionBlock>
         </div>
 
-        <div id="analytics">
+        <div id="analytics" className="min-w-0">
           <SectionBlock title="HR Analytics">
             <DashboardAnalytics />
           </SectionBlock>
         </div>
 
-        <div id="performance">
+        <div id="performance" className="min-w-0">
           <SectionBlock title="Performance">
             {cycles.length || okrs.length ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -743,10 +746,17 @@ export default function HRDashboard() {
         </div>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <div id="employee-directory">
+          <div id="employee-directory" className="min-w-0">
             <SectionBlock title="Employee directory">
               <p className="mb-3 text-sm text-slate-600">Use these employee IDs when creating shifts, reimbursements, and payroll-related actions.</p>
-              <div className="max-h-72 overflow-auto rounded-2xl border border-slate-200">
+              {/* tabIndex/role: a scrollable region must be reachable and
+                  scrollable by keyboard alone (WCAG 2.1.1, QA-007). */}
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Employee directory table"
+                className="max-h-72 overflow-auto rounded-2xl border border-slate-200"
+              >
                 <table className="min-w-full text-left text-sm">
                   <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
@@ -778,7 +788,7 @@ export default function HRDashboard() {
             </SectionBlock>
           </div>
 
-          <div id="attendance">
+          <div id="attendance" className="min-w-0">
             <SectionBlock title="Attendance summary">
               {todayAttendance.length ? (
                 <div className="space-y-3">
@@ -801,7 +811,7 @@ export default function HRDashboard() {
         </div>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <div id="leaves">
+          <div id="leaves" className="min-w-0">
             <SectionBlock title="Leave approvals">
               {pendingLeaves.length ? (
                 <div className="space-y-3">
@@ -820,7 +830,7 @@ export default function HRDashboard() {
             </SectionBlock>
           </div>
 
-          <div id="payroll">
+          <div id="payroll" className="min-w-0">
             <SectionBlock title="Payroll readiness">
               <p className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-600">
                 {payrollPending
@@ -846,7 +856,7 @@ export default function HRDashboard() {
                   <ValidatedInput placeholder="Employee ID" value={reimbursementForm.employeeId} error={reimbursementErrors.employeeId} onChange={(e) => setReimbursementForm({ ...reimbursementForm, employeeId: e.target.value })} />
                   <ValidatedInput placeholder="Title" value={reimbursementForm.title} error={reimbursementErrors.title} onChange={(e) => setReimbursementForm({ ...reimbursementForm, title: e.target.value })} />
                   <ValidatedInput placeholder="Amount" value={reimbursementForm.amount} error={reimbursementErrors.amount} onChange={(e) => setReimbursementForm({ ...reimbursementForm, amount: e.target.value })} />
-                  <ValidatedInput type="date" value={reimbursementForm.expenseDate} error={reimbursementErrors.expenseDate} onChange={(e) => setReimbursementForm({ ...reimbursementForm, expenseDate: e.target.value })} />
+                  <ValidatedInput type="date" aria-label="Expense date" value={reimbursementForm.expenseDate} error={reimbursementErrors.expenseDate} onChange={(e) => setReimbursementForm({ ...reimbursementForm, expenseDate: e.target.value })} />
                   <ValidatedInput placeholder="Receipt URL" value={reimbursementForm.receiptUrl} onChange={(e) => setReimbursementForm({ ...reimbursementForm, receiptUrl: e.target.value })} />
                   <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createReimbursement}>
                     Create Reimbursement
@@ -888,7 +898,7 @@ export default function HRDashboard() {
               formSlot={
                 <div className="grid gap-2 md:grid-cols-2">
                   <ValidatedInput placeholder="Name" value={holidayForm.name} error={holidayErrors.name} onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })} />
-                  <ValidatedInput type="date" value={holidayForm.date} error={holidayErrors.date} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} />
+                  <ValidatedInput type="date" aria-label="Holiday date" value={holidayForm.date} error={holidayErrors.date} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} />
                   <ValidatedInput placeholder="Type" value={holidayForm.type} onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value })} />
                   <ValidatedInput placeholder="Description" value={holidayForm.description} onChange={(e) => setHolidayForm({ ...holidayForm, description: e.target.value })} />
                   <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={createHoliday}>
@@ -922,9 +932,9 @@ export default function HRDashboard() {
           <SectionBlock title="Shift Scheduling" rightSlot={<span id="shifts" className="text-xs text-slate-500">Date-based planning</span>}>
             <div className="grid gap-2 md:grid-cols-2">
               <ValidatedInput placeholder="Employee ID" value={shiftForm.employeeId} error={shiftErrors.employeeId} onChange={(e) => setShiftForm({ ...shiftForm, employeeId: e.target.value })} />
-              <ValidatedInput type="date" value={shiftForm.shiftDate} error={shiftErrors.shiftDate} onChange={(e) => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} />
-              <ValidatedInput type="time" value={shiftForm.startTime} error={shiftErrors.startTime} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
-              <ValidatedInput type="time" value={shiftForm.endTime} error={shiftErrors.endTime} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
+              <ValidatedInput type="date" aria-label="Shift date" value={shiftForm.shiftDate} error={shiftErrors.shiftDate} onChange={(e) => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} />
+              <ValidatedInput type="time" aria-label="Shift start time" value={shiftForm.startTime} error={shiftErrors.startTime} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
+              <ValidatedInput type="time" aria-label="Shift end time" value={shiftForm.endTime} error={shiftErrors.endTime} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
               <button disabled={!canManageHr} className="rounded bg-slate-900 p-2 text-xs text-white md:col-span-2 disabled:opacity-40" onClick={assignShift}>
                 Assign Shift
               </button>
@@ -933,7 +943,7 @@ export default function HRDashboard() {
           </SectionBlock>
 
           <SectionBlock title="HR Policy Configuration" rightSlot={<span className="text-xs text-slate-500">Workspace rules</span>}>
-            <textarea className="h-48 w-full rounded bg-slate-50 p-3 text-xs text-slate-700" value={policyDraft} onChange={(e) => setPolicyDraft(e.target.value)} />
+            <textarea aria-label="Policy configuration JSON" className="h-48 w-full rounded bg-slate-50 p-3 text-xs text-slate-700" value={policyDraft} onChange={(e) => setPolicyDraft(e.target.value)} />
             <div className="mt-2 flex gap-2">
               <button disabled={!canManageHr} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={savePolicy}>
                 Save Policy
