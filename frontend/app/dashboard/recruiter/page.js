@@ -16,6 +16,10 @@ import ActionListSection from "@/components/ActionListSection";
 export default function RecruiterDashboard() {
   const [jobs, setJobs] = useState([]);
   const [jobForm, setJobForm] = useState({ title: "", description: "", department: "" });
+  // Editing/deleting a job had no UI: PUT and DELETE /jobs/:id were API-only, so
+  // a posted job could never be corrected or removed from the product.
+  const [editingJob, setEditingJob] = useState(null); // { _id, title, department, status }
+  const [pendingJobDelete, setPendingJobDelete] = useState(null); // { job, message } — 409 confirm
   const [board, setBoard] = useState([]);
   const [jd, setJd] = useState("");
   const [questions, setQuestions] = useState([]);
@@ -83,6 +87,44 @@ export default function RecruiterDashboard() {
       setJobs(res?.data || []);
     } catch {
       setJobs([]);
+    }
+  };
+
+  const saveJobEdit = async () => {
+    if (!editingJob) return;
+    try {
+      const body = {
+        title: String(editingJob.title || "").trim(),
+        department: String(editingJob.department || "").trim(),
+        status: editingJob.status
+      };
+      if (!body.title) {
+        setFeedback({ message: "Job title is required.", type: "error" });
+        return;
+      }
+      if (!body.department) delete body.department;
+      await apiRequest(`/jobs/${editingJob._id}`, { method: "PUT", body: JSON.stringify(body) });
+      setEditingJob(null);
+      await loadJobs();
+      setFeedback({ message: "Job updated.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not update the job.", type: "error" });
+    }
+  };
+
+  const removeJob = async (job, force = false) => {
+    try {
+      await apiRequest(`/jobs/${job._id}${force ? "?force=true" : ""}`, { method: "DELETE" });
+      await loadJobs();
+      setFeedback({ message: `Job “${job.title}” deleted.`, type: "success" });
+    } catch (e) {
+      // The API returns 409 JOB_HAS_REFERENCES when candidates still point at it,
+      // so surface that as a deliberate confirm rather than a dead end.
+      if (/candidate\(s\)/i.test(e.message || "")) {
+        setPendingJobDelete({ job, message: e.message });
+        return;
+      }
+      setFeedback({ message: e.message || "Could not delete the job.", type: "error" });
     }
   };
 
@@ -653,9 +695,82 @@ export default function RecruiterDashboard() {
           </div>
           <ul className="max-h-40 space-y-2 overflow-y-auto text-xs">
             {jobs.map((j) => (
-              <li key={j._id} className="flex flex-wrap items-baseline justify-between gap-2 rounded border border-slate-100 bg-slate-50/80 px-2 py-1">
-                <span className="font-medium text-slate-800">{j.title}</span>
-                <span className="font-mono text-[10px] text-slate-500">Job ID: {j._id}</span>
+              <li key={j._id} className="rounded border border-slate-100 bg-slate-50/80 px-2 py-1">
+                {editingJob && editingJob._id === j._id ? (
+                  <div className="space-y-2 py-1">
+                    <ValidatedInput
+                      aria-label="Edit job title"
+                      placeholder="Job title"
+                      value={editingJob.title}
+                      onChange={(e) => setEditingJob({ ...editingJob, title: e.target.value })}
+                    />
+                    <ValidatedInput
+                      aria-label="Edit job department"
+                      placeholder="Department"
+                      value={editingJob.department}
+                      onChange={(e) => setEditingJob({ ...editingJob, department: e.target.value })}
+                    />
+                    <select
+                      aria-label="Job status"
+                      className="w-full rounded border p-2 text-xs"
+                      value={editingJob.status}
+                      onChange={(e) => setEditingJob({ ...editingJob, status: e.target.value })}
+                    >
+                      {["Open", "Paused", "Closed"].map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                    <div className="flex gap-2">
+                      <button type="button" className="rounded bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white" onClick={saveJobEdit}>
+                        Save
+                      </button>
+                      <button type="button" className="rounded border border-slate-300 px-3 py-1 text-[11px] font-semibold text-slate-700" onClick={() => setEditingJob(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-medium text-slate-800">
+                      {j.title}
+                      {j.status && j.status !== "Open" ? <span className="ml-2 text-[10px] uppercase text-slate-500">{j.status}</span> : null}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] text-slate-500">Job ID: {j._id}</span>
+                      <button
+                        type="button"
+                        className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                        onClick={() => setEditingJob({ _id: j._id, title: j.title || "", department: j.department || "", status: j.status || "Open" })}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-rose-300 px-2 py-0.5 text-[11px] font-semibold text-rose-700"
+                        onClick={() => removeJob(j)}
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  </div>
+                )}
+                {pendingJobDelete && pendingJobDelete.job._id === j._id ? (
+                  <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-2" role="alert">
+                    <p className="text-[11px] text-amber-900">{pendingJobDelete.message}</p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                        onClick={() => { const p = pendingJobDelete; setPendingJobDelete(null); removeJob(p.job, true); }}
+                      >
+                        Delete anyway
+                      </button>
+                      <button type="button" className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700" onClick={() => setPendingJobDelete(null)}>
+                        Keep job
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
             {!jobs.length ? <li className="text-slate-500">No jobs yet — create one above.</li> : null}

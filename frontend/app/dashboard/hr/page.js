@@ -227,6 +227,18 @@ export default function HRDashboard() {
     }
   };
 
+  // Leave approval had no UI at all: employees could request leave but nobody
+  // could action it in the product (PUT /leaves/:id/status was API-only).
+  const updateLeaveStatus = async (id, status) => {
+    try {
+      await apiRequest(`/leaves/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) });
+      await loadAll();
+      setFeedback({ message: `Leave ${status.toLowerCase()}.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not update the leave request.", type: "error" });
+    }
+  };
+
   const updateReimbursementStatus = async (id, status) => {
     // API rejections were unhandled here: a 4xx left the form silent with no
     // message to the user and an unhandled promise rejection in the console (P1-005).
@@ -847,10 +859,35 @@ export default function HRDashboard() {
                 <div className="space-y-3">
                   {pendingLeaves.slice(0, 5).map((item) => (
                     <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-                      <p className="text-sm font-medium text-slate-900">{item.employeeId?.userId?.name || item.employeeId || "Leave request"}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {item.leaveType || "Leave"} · {item.status}
-                      </p>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{item.employeeId?.userId?.name || item.employeeId || "Leave request"}</p>
+                          <p className="mt-1 text-xs text-slate-600">
+                            {item.leaveType || "Leave"} · {item.status}
+                            {item.fromDate ? ` · ${new Date(item.fromDate).toLocaleDateString()} → ${new Date(item.toDate).toLocaleDateString()}` : ""}
+                            {item.days != null ? ` · ${item.days} day(s)` : ""}
+                          </p>
+                          {item.reason ? <p className="mt-1 text-xs text-slate-600">“{item.reason}”</p> : null}
+                        </div>
+                        {canManageHr ? (
+                          <div className="flex shrink-0 gap-2">
+                            <button
+                              type="button"
+                              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                              onClick={() => updateLeaveStatus(item._id, "Approved")}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                              onClick={() => updateLeaveStatus(item._id, "Rejected")}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   ))}
                 </div>
