@@ -87,24 +87,30 @@ export default function RecruiterDashboard() {
   };
 
   const createJob = async () => {
-    if (!jobForm.title.trim() || !jobForm.description.trim()) {
-      setFeedback({ message: "Job title and description are required.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!jobForm.title.trim() || !jobForm.description.trim()) {
+        setFeedback({ message: "Job title and description are required.", type: "error" });
+        return;
+      }
+      const created = await apiRequest("/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          title: jobForm.title.trim(),
+          description: jobForm.description.trim(),
+          department: jobForm.department.trim()
+        })
+      });
+      setJobForm({ title: "", description: "", department: "" });
+      await loadJobs();
+      if (created?._id) {
+        setSelectedJobId(created._id);
+      }
+      setFeedback({ message: "Job created. It is now selected in the recruitment assistant.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    const created = await apiRequest("/jobs", {
-      method: "POST",
-      body: JSON.stringify({
-        title: jobForm.title.trim(),
-        description: jobForm.description.trim(),
-        department: jobForm.department.trim()
-      })
-    });
-    setJobForm({ title: "", description: "", department: "" });
-    await loadJobs();
-    if (created?._id) {
-      setSelectedJobId(created._id);
-    }
-    setFeedback({ message: "Job created. It is now selected in the recruitment assistant.", type: "success" });
   };
 
   const loadBoard = async () => {
@@ -318,35 +324,53 @@ export default function RecruiterDashboard() {
   };
 
   const createInterview = async () => {
-    if (!interviewForm.candidateId || !interviewForm.jobId || !interviewForm.interviewerId || !interviewForm.scheduledAt) {
-      setFeedback({ message: "Interview form is incomplete.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!interviewForm.candidateId || !interviewForm.jobId || !interviewForm.interviewerId || !interviewForm.scheduledAt) {
+        setFeedback({ message: "Interview form is incomplete.", type: "error" });
+        return;
+      }
+      await apiRequest("/interviews", {
+        method: "POST",
+        body: JSON.stringify(interviewForm)
+      });
+      await loadInterviewsAndOffers();
+      setFeedback({ message: "Interview scheduled successfully.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    await apiRequest("/interviews", {
-      method: "POST",
-      body: JSON.stringify(interviewForm)
-    });
-    await loadInterviewsAndOffers();
-    setFeedback({ message: "Interview scheduled successfully.", type: "success" });
   };
 
   const markInterviewStatus = async (id, status) => {
-    await apiRequest(`/interviews/${id}/status`, {
-      method: "PUT",
-      body: JSON.stringify({ status })
-    });
-    await loadInterviewsAndOffers();
-    setFeedback({ message: `Interview marked as ${status}.`, type: "success" });
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      await apiRequest(`/interviews/${id}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status })
+      });
+      await loadInterviewsAndOffers();
+      setFeedback({ message: `Interview marked as ${status}.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
+    }
   };
 
   const createOffer = async () => {
-    if (!offerForm.candidateId || !offerForm.offeredRole || !offerForm.ctc || !offerForm.joiningDate || !offerForm.content) {
-      setFeedback({ message: "Offer form is incomplete.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!offerForm.candidateId || !offerForm.offeredRole || !offerForm.ctc || !offerForm.joiningDate || !offerForm.content) {
+        setFeedback({ message: "Offer form is incomplete.", type: "error" });
+        return;
+      }
+      await apiRequest("/offers", { method: "POST", body: JSON.stringify(offerForm) });
+      await loadInterviewsAndOffers();
+      setFeedback({ message: "Offer letter created.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    await apiRequest("/offers", { method: "POST", body: JSON.stringify(offerForm) });
-    await loadInterviewsAndOffers();
-    setFeedback({ message: "Offer letter created.", type: "success" });
   };
 
   const downloadOfferPdf = async (id) => {
@@ -364,12 +388,18 @@ export default function RecruiterDashboard() {
   };
 
   const markOfferStatus = async (id, status) => {
-    await apiRequest(`/offers/${id}/status`, {
-      method: "PUT",
-      body: JSON.stringify({ status })
-    });
-    await loadInterviewsAndOffers();
-    setFeedback({ message: `Offer marked as ${status}.`, type: "success" });
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      await apiRequest(`/offers/${id}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status })
+      });
+      await loadInterviewsAndOffers();
+      setFeedback({ message: `Offer marked as ${status}.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
+    }
   };
 
   const refreshCandidateData = async () => {

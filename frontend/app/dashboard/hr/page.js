@@ -212,45 +212,75 @@ export default function HRDashboard() {
   }, []);
 
   const createReimbursement = async () => {
-    if (!reimbursementForm.employeeId || !reimbursementForm.title || !reimbursementForm.amount || !reimbursementForm.expenseDate) {
-      setFeedback({ message: "Reimbursement form is incomplete.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!reimbursementForm.employeeId || !reimbursementForm.title || !reimbursementForm.amount || !reimbursementForm.expenseDate) {
+        setFeedback({ message: "Reimbursement form is incomplete.", type: "error" });
+        return;
+      }
+      await apiRequest("/reimbursements", { method: "POST", body: JSON.stringify(reimbursementForm) });
+      await loadAll();
+      setFeedback({ message: "Reimbursement created.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    await apiRequest("/reimbursements", { method: "POST", body: JSON.stringify(reimbursementForm) });
-    await loadAll();
-    setFeedback({ message: "Reimbursement created.", type: "success" });
   };
 
   const updateReimbursementStatus = async (id, status) => {
-    await apiRequest(`/reimbursements/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) });
-    await loadAll();
-    setFeedback({ message: `Reimbursement marked ${status}.`, type: "success" });
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      await apiRequest(`/reimbursements/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) });
+      await loadAll();
+      setFeedback({ message: `Reimbursement marked ${status}.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
+    }
   };
 
   const createHoliday = async () => {
-    if (!holidayForm.name || !holidayForm.date) {
-      setFeedback({ message: "Holiday name and date are required.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!holidayForm.name || !holidayForm.date) {
+        setFeedback({ message: "Holiday name and date are required.", type: "error" });
+        return;
+      }
+      await apiRequest("/holidays", { method: "POST", body: JSON.stringify(holidayForm) });
+      await loadAll();
+      setFeedback({ message: "Holiday added.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    await apiRequest("/holidays", { method: "POST", body: JSON.stringify(holidayForm) });
-    await loadAll();
-    setFeedback({ message: "Holiday added.", type: "success" });
   };
 
   const deleteHoliday = async (id) => {
-    await apiRequest(`/holidays/${id}`, { method: "DELETE" });
-    await loadAll();
-    setFeedback({ message: "Holiday deleted.", type: "success" });
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      await apiRequest(`/holidays/${id}`, { method: "DELETE" });
+      await loadAll();
+      setFeedback({ message: "Holiday deleted.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
+    }
   };
 
   const assignShift = async () => {
-    if (!shiftForm.employeeId || !shiftForm.shiftDate || !shiftForm.startTime || !shiftForm.endTime) {
-      setFeedback({ message: "Shift form is incomplete.", type: "error" });
-      return;
+    // API rejections were unhandled here: a 4xx left the form silent with no
+    // message to the user and an unhandled promise rejection in the console (P1-005).
+    try {
+      if (!shiftForm.employeeId || !shiftForm.shiftDate || !shiftForm.startTime || !shiftForm.endTime) {
+        setFeedback({ message: "Shift form is incomplete.", type: "error" });
+        return;
+      }
+      await apiRequest("/shifts", { method: "POST", body: JSON.stringify(shiftForm) });
+      await loadAll();
+      setFeedback({ message: "Shift assigned.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
-    await apiRequest("/shifts", { method: "POST", body: JSON.stringify(shiftForm) });
-    await loadAll();
-    setFeedback({ message: "Shift assigned.", type: "success" });
   };
 
   const createManualEmployee = async () => {

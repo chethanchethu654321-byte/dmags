@@ -7,17 +7,19 @@ const request = require("supertest");
 const { connectTestDb, clearTestDb, closeTestDb } = require("./helpers/testDb");
 const app = require("../src/app");
 
+// File-level so every describe block in this file shares one connection.
+beforeAll(async () => {
+  process.env.JWT_SECRET = "qa-secret";
+  await connectTestDb();
+});
+afterAll(async () => {
+  await closeTestDb();
+});
+afterEach(async () => {
+  await clearTestDb();
+});
+
 describe("QA audit hardening", () => {
-  beforeAll(async () => {
-    process.env.JWT_SECRET = "qa-secret";
-    await connectTestDb();
-  });
-  afterAll(async () => {
-    await closeTestDb();
-  });
-  afterEach(async () => {
-    await clearTestDb();
-  });
 
   const signup = async () => {
     const email = `qa-audit-${Date.now()}@example.test`;
@@ -80,5 +82,47 @@ describe("QA audit hardening", () => {
       expect(res.status).toBe(401);
       expect(res.body.token).toBeUndefined();
     });
+  });
+});
+
+describe("Phase 1 functional certification", () => {
+  const admin = async () => {
+    const email = `p1-${Date.now()}${Math.floor(Math.random() * 1000)}@example.test`;
+    const res = await request(app)
+      .post("/api/auth/register-company-admin")
+      .send({ companyName: "P1 Co", adminName: "P1 Admin", email, password: "Password123abc" });
+    expect(res.status).toBe(201);
+    return res.body.token;
+  };
+
+  // P1-001: metricsSummary called res.json() directly instead of the shared
+  // sendReport() helper, so ?format=csv was ignored on this report alone.
+  it.each([
+    ["headcount"],
+    ["attrition"],
+    ["recruitment-funnel"],
+    ["offers"],
+    ["metrics"]
+  ])("GET /api/reports/%s?format=csv returns CSV", async (name) => {
+    const token = await admin();
+    const res = await request(app).get(`/api/reports/${name}?format=csv`).set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/text\/csv/);
+  });
+
+  it("keeps the metrics JSON shape flat for the dashboard", async () => {
+    const token = await admin();
+    const res = await request(app).get("/api/reports/metrics").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    // The reports page reads these keys directly; nesting them would break it.
+    expect(res.body).toEqual(
+      expect.objectContaining({
+        hiresCounted: expect.any(Number),
+        offerAcceptanceRate: expect.any(Number),
+        attritionRate: expect.any(Number),
+        activeHeadcount: expect.any(Number),
+        exitedCount: expect.any(Number)
+      })
+    );
   });
 });

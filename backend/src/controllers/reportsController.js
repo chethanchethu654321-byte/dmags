@@ -127,14 +127,34 @@ const metricsSummary = async (req, res) => {
     if (r._id in oc) oc[r._id] = r.count;
   });
 
-  return res.json({
+  const summary = {
     avgTimeToHireDays: avgTimeToHire,
     hiresCounted: hires.length,
     offerAcceptanceRate: pct(oc.Accepted, oc.Accepted + oc.Declined),
     attritionRate: pct(exited, active + exited),
     activeHeadcount: active,
     exitedCount: exited
-  });
+  };
+
+  // This report bypassed sendReport(), so ?format=csv was silently ignored here
+  // while every other report honoured it (P1-001). Metrics is a single summary
+  // rather than a row set, so it exports as Metric/Value pairs. The JSON shape
+  // is deliberately left flat — the reports dashboard reads these keys directly.
+  if (String(req.query.format || "").toLowerCase() === "csv") {
+    const rows = [
+      { metric: "Average time to hire (days)", value: avgTimeToHire == null ? "" : avgTimeToHire },
+      { metric: "Hires counted", value: summary.hiresCounted },
+      { metric: "Offer acceptance rate (%)", value: summary.offerAcceptanceRate },
+      { metric: "Attrition rate (%)", value: summary.attritionRate },
+      { metric: "Active headcount", value: summary.activeHeadcount },
+      { metric: "Exited employees", value: summary.exitedCount }
+    ];
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="metrics-summary.csv"');
+    return res.send("﻿" + toCsv(rows, [{ key: "metric", header: "Metric" }, { key: "value", header: "Value" }]));
+  }
+
+  return res.json(summary);
 };
 
 module.exports = { recruitmentFunnel, offerReport, attritionReport, headcountReport, metricsSummary };

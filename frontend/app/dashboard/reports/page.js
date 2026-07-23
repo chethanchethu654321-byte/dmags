@@ -5,9 +5,7 @@ import DashboardShell from "@/components/DashboardShell";
 import SectionBlock from "@/components/SectionBlock";
 import InfoCard from "@/components/InfoCard";
 import FeedbackBanner from "@/components/FeedbackBanner";
-import { apiRequest } from "@/lib/api";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+import { apiRequest, apiDownloadBlob } from "@/lib/api";
 
 function BarRow({ label, count, max }) {
   const width = max ? Math.max(2, Math.round((count / max) * 100)) : 0;
@@ -50,13 +48,11 @@ export default function ReportsPage() {
 
   const downloadCsv = async (path, name) => {
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}${path}?format=csv`, {
-        credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (!res.ok) throw new Error("Export failed");
-      const blob = await res.blob();
+      // Was reading localStorage.getItem("token"), left over from before the
+      // access token moved into memory (TOS-013). That returned null, so every
+      // export went out unauthenticated and 401'd (P1-003). apiDownloadBlob
+      // attaches the in-memory token and re-tries once after a silent refresh.
+      const blob = await apiDownloadBlob(`${path}?format=csv`);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -64,7 +60,7 @@ export default function ReportsPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setFeedback({ message: e.message, type: "error" });
+      setFeedback({ message: e.message || "Export failed", type: "error" });
     }
   };
 

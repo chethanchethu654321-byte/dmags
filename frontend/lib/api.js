@@ -19,6 +19,17 @@ const getToken = () => accessToken;
 // token exactly once.
 let refreshPromise = null;
 
+// refreshSession() returns null both when the session is genuinely gone (401)
+// and when the network is unreachable. Callers that need to tell those apart
+// read this flag; it keeps refreshSession's token|null contract unchanged
+// (P1-004 — a transient outage used to look identical to a logout).
+let refreshFailedFromNetwork = false;
+
+/** True when the last refresh attempt failed because the API was unreachable. */
+export function lastRefreshFailedFromNetwork() {
+  return refreshFailedFromNetwork;
+}
+
 /**
  * Exchanges the httpOnly refresh cookie for a fresh in-memory access token.
  * Returns the token, or null if there is no valid session. Also refreshes the
@@ -32,6 +43,9 @@ export async function refreshSession() {
           method: "POST",
           credentials: "include"
         });
+        // A response of any status means we reached the server, so this is an
+        // authentication outcome, not a connectivity one.
+        refreshFailedFromNetwork = false;
         if (!response.ok) return null;
         const data = await response.json().catch(() => null);
         if (!data || !data.token) return null;
@@ -41,6 +55,8 @@ export async function refreshSession() {
         }
         return data.token;
       } catch {
+        // fetch itself threw — DNS/offline/connection refused/CORS failure.
+        refreshFailedFromNetwork = true;
         return null;
       } finally {
         // Allow a future refresh attempt after this one settles.
