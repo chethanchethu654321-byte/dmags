@@ -59,34 +59,33 @@ const updatePolicy = async (req, res) => {
 /** Computes (and upserts as Draft) a statutory payslip for an employee/month. */
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-const runStatutoryPayroll = async (req, res) => {
-  const { employeeId, month, structure, monthlyCtc, tdsInputs } = req.body;
+// Shared core: compute + upsert a Draft statutory payslip for ONE employee.
+// Returns { payslip, result }; throws an Error tagged with `httpStatus` for
+// business errors (locked cycle, no salary) so both the single-run and the
+// batch run-all can reuse it without duplicating the computation.
+const computeAndUpsertPayslip = async ({ companyId, employee, month, structure, monthlyCtc, tdsInputs, actorUserId }) => {
+  const employeeId = employee._id;
 
-  const employee = await Employee.findOne({ _id: employeeId, companyId: req.user.companyId })
-    .populate("userId", "name")
-    .lean();
-  if (!employee) return res.status(404).json({ message: "Employee not found in this tenant" });
-  if (employee.status === "Exited") {
-    return res.status(409).json({ message: "Cannot run payroll for an offboarded employee" });
-  }
-
-  const existing = await Payslip.findOne({ companyId: req.user.companyId, employeeId, month }).lean();
+  const existing = await Payslip.findOne({ companyId, employeeId, month }).lean();
   if (existing && existing.locked) {
-    return res.status(409).json({ message: "This pay cycle is locked and cannot be re-run." });
+    const e = new Error("This pay cycle is locked and cannot be re-run.");
+    e.httpStatus = 409;
+    throw e;
   }
 
-  // Basic and statutory payroll were merged. When the caller gives neither a
-  // structure nor an explicit CTC, fall back to the employee's current monthly
-  // salary — which salary revisions keep up to date — so a plain run just works.
+  // When neither a structure nor an explicit CTC is given, fall back to the
+  // employee's current monthly salary (kept current by salary revisions).
   let effectiveCtc = monthlyCtc;
   if (!structure && (effectiveCtc == null || effectiveCtc === "")) {
     if (!Number.isFinite(Number(employee.salary)) || Number(employee.salary) <= 0) {
-      return res.status(400).json({ message: "No salary structure, CTC, or employee salary is available to run payroll." });
+      const e = new Error("No salary structure, CTC, or employee salary is available to run payroll.");
+      e.httpStatus = 400;
+      throw e;
     }
     effectiveCtc = round2(Number(employee.salary) / 12);
   }
 
-  const policyDoc = await loadPolicyDoc(req.user.companyId);
+  const policyDoc = await loadPolicyDoc(companyId);
   const result = computeStatutoryPayroll({
     structure,
     monthlyCtc: effectiveCtc,
@@ -98,15 +97,14 @@ const runStatutoryPayroll = async (req, res) => {
   // Layer the advanced adjustments (bonus + variable components) on top of the
   // statutory computation. Statutory deductions (PF/ESI/PT/TDS) stay computed on
   // the salary structure; one-off bonuses and variable components are applied to
-  // net pay and shown separately on the payslip. (Documented as a provisional
-  // simplification — as with all statutory output, validate with a CA.)
+  // net pay and shown separately on the payslip.
   const [componentSums, bonusAgg] = await Promise.all([
     PayrollComponent.aggregate([
-      { $match: { companyId: new mongoose.Types.ObjectId(req.user.companyId), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
+      { $match: { companyId: new mongoose.Types.ObjectId(String(companyId)), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
       { $group: { _id: "$componentType", total: { $sum: "$amount" } } }
     ]),
     Bonus.aggregate([
-      { $match: { companyId: new mongoose.Types.ObjectId(req.user.companyId), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
+      { $match: { companyId: new mongoose.Types.ObjectId(String(companyId)), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
       { $group: { _id: null, total: { $sum: "$amount" } } }
     ])
   ]);
@@ -127,9 +125,9 @@ const runStatutoryPayroll = async (req, res) => {
   const adjustedNet = round2(result.netPay + bonusTotal + variableEarnings - variableDeductions);
 
   const payslip = await Payslip.findOneAndUpdate(
-    { companyId: req.user.companyId, employeeId, month },
+    { companyId, employeeId, month },
     {
-      companyId: req.user.companyId,
+      companyId,
       employeeId,
       month,
       earnings: adjustedEarnings,
@@ -140,22 +138,90 @@ const runStatutoryPayroll = async (req, res) => {
       esiApplicable: result.esiApplicable,
       tdsProjection: result.tdsProjection,
       status: "Draft",
-      generatedBy: req.user.userId
+      generatedBy: actorUserId
     },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
 
+  return { payslip, result };
+};
+
+const runStatutoryPayroll = async (req, res) => {
+  const { employeeId, month, structure, monthlyCtc, tdsInputs } = req.body;
+
+  const employee = await Employee.findOne({ _id: employeeId, companyId: req.user.companyId })
+    .populate("userId", "name")
+    .lean();
+  if (!employee) return res.status(404).json({ message: "Employee not found in this tenant" });
+  if (employee.status === "Exited") {
+    return res.status(409).json({ message: "Cannot run payroll for an offboarded employee" });
+  }
+
+  try {
+    const { payslip, result } = await computeAndUpsertPayslip({
+      companyId: req.user.companyId,
+      employee,
+      month,
+      structure,
+      monthlyCtc,
+      tdsInputs,
+      actorUserId: req.user.userId
+    });
+
+    await recordAudit({
+      companyId: req.user.companyId,
+      actorUserId: req.user.userId,
+      action: "payroll.statutory_run",
+      resourceType: "Payslip",
+      resourceId: payslip._id,
+      metadata: { month, netPay: payslip.netPay },
+      req
+    });
+
+    return res.json({ payslip, disclaimer: result.disclaimer });
+  } catch (err) {
+    if (err.httpStatus) return res.status(err.httpStatus).json({ message: err.message });
+    throw err;
+  }
+};
+
+// One click for finance: run statutory payroll for EVERY active employee for a
+// month (each on their own salary fallback), instead of selecting one at a time.
+// Locked cycles and employees with no salary are skipped and reported, so a
+// partial re-run never fails the whole batch.
+const runStatutoryPayrollAll = async (req, res) => {
+  const { month, tdsInputs } = req.body;
+  const employees = await Employee.find({ companyId: req.user.companyId, status: "Active" }).select("_id salary").lean();
+
+  const summary = { month, ran: 0, skipped: 0, totalNetPay: 0, errors: [] };
+  for (const employee of employees) {
+    try {
+      const { payslip } = await computeAndUpsertPayslip({
+        companyId: req.user.companyId,
+        employee,
+        month,
+        tdsInputs,
+        actorUserId: req.user.userId
+      });
+      summary.ran += 1;
+      summary.totalNetPay = round2(summary.totalNetPay + payslip.netPay);
+    } catch (err) {
+      summary.skipped += 1;
+      summary.errors.push({ employeeId: String(employee._id), reason: err.message });
+    }
+  }
+
   await recordAudit({
     companyId: req.user.companyId,
     actorUserId: req.user.userId,
-    action: "payroll.statutory_run",
+    action: "payroll.statutory_run_all",
     resourceType: "Payslip",
-    resourceId: payslip._id,
-    metadata: { month, netPay: payslip.netPay },
+    resourceId: String(month),
+    metadata: { month, ran: summary.ran, skipped: summary.skipped },
     req
   });
 
-  return res.json({ payslip, disclaimer: result.disclaimer });
+  return res.json(summary);
 };
 
 const listPayslips = async (req, res) => {
@@ -301,6 +367,7 @@ module.exports = {
   getPolicy,
   updatePolicy,
   runStatutoryPayroll,
+  runStatutoryPayrollAll,
   listPayslips,
   finalizePayslip,
   markPayslipPaid,

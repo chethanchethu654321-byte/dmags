@@ -292,6 +292,17 @@ const statutoryRun = z
   .refine((v) => true, {
     message: "Provide either a salary structure or monthlyCtc"
   });
+// Batch run: one month, no per-employee inputs (each employee uses their salary
+// fallback). Optional shared TDS inputs apply to every employee.
+const statutoryRunAll = z.object({
+  month: yearMonth,
+  tdsInputs: z
+    .object({
+      annualOtherIncome: z.coerce.number().min(0).optional(),
+      annualDeductions: z.coerce.number().min(0).optional()
+    })
+    .optional()
+});
 // Policy blobs are admin-only config; the engine reads specific numeric fields
 // with coercion, so a permissive shape is acceptable here.
 // Advanced payroll inputs (bonus, variable components, salary revisions). These
@@ -479,6 +490,7 @@ module.exports = {
   shiftAssign,
   payrollRun,
   statutoryRun,
+  statutoryRunAll,
   payrollPolicyUpdate,
   payrollComponentCreate,
   bonusGrant,

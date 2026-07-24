@@ -104,7 +104,8 @@ export default function HRDashboard() {
   });
   const [manualUseCustomPassword, setManualUseCustomPassword] = useState(false);
   const [bulkRaw, setBulkRaw] = useState(
-    `[\n  {\n    "fullName": "Priya Sharma",\n    "email": "priya@company.com",\n    "employeeCode": "EMP-101",\n    "joinDate": "2026-05-01",\n    "designation": "Analyst",\n    "department": "Finance",\n    "salary": 55000,\n    "employmentType": "Permanent"\n  }\n]`
+    `fullName,email,employeeCode,joinDate,designation,department,salary,employmentType
+Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanent`
   );
   const [hireForm, setHireForm] = useState({
     candidateId: "",
@@ -388,13 +389,44 @@ export default function HRDashboard() {
     }
   };
 
+  // Accept a spreadsheet paste (CSV/TSV with a header row) OR a JSON array, so HR
+  // can onboard a whole team from Excel without hand-writing JSON.
+  const parseBulkInput = (raw) => {
+    const text = String(raw || "").trim();
+    if (!text) return [];
+    if (text[0] === "[" || text[0] === "{") {
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed : [parsed];
+    }
+    const rows = text.split(/\r?\n/).filter((l) => l.trim());
+    if (rows.length < 2) return [];
+    const delim = rows[0].includes("\t") ? "\t" : ",";
+    const headers = rows[0].split(delim).map((h) => h.trim());
+    return rows.slice(1).map((line) => {
+      const cells = line.split(delim);
+      const row = {};
+      headers.forEach((h, i) => {
+        const v = (cells[i] == null ? "" : cells[i]).trim();
+        if (v === "") return;
+        row[h] = h === "salary" ? Number(v) || 0 : v;
+      });
+      return row;
+    });
+  };
+
   const runBulkEmployees = async () => {
+    let parsed;
     try {
-      const parsed = JSON.parse(bulkRaw);
-      if (!Array.isArray(parsed)) {
-        setFeedback({ message: "Bulk payload must be a JSON array.", type: "error" });
-        return;
-      }
+      parsed = parseBulkInput(bulkRaw);
+    } catch (e) {
+      setFeedback({ message: "Could not parse the list. Paste CSV with a header row, or a JSON array.", type: "error" });
+      return;
+    }
+    if (!Array.isArray(parsed) || !parsed.length) {
+      setFeedback({ message: "Add at least one employee row (CSV with headers, or a JSON array).", type: "error" });
+      return;
+    }
+    try {
       const res = await apiRequest("/employees/bulk", { method: "POST", body: JSON.stringify({ employees: parsed }) });
       await loadAll();
       setFeedback({
@@ -577,7 +609,7 @@ export default function HRDashboard() {
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${manualTab === "bulk" ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200"}`}
                     onClick={() => setManualTab("bulk")}
                   >
-                    Bulk JSON
+                    Bulk import
                   </button>
                 </div>
 
@@ -671,7 +703,7 @@ export default function HRDashboard() {
                 ) : (
                   <div className="mt-4 space-y-2">
                     <p className="text-xs text-slate-600">
-                      Each row must include <code className="rounded bg-white px-1">fullName</code>, <code className="rounded bg-white px-1">email</code>,{" "}
+                      Paste CSV from a spreadsheet (first row = column headers) or a JSON array. Each row needs <code className="rounded bg-white px-1">fullName</code>, <code className="rounded bg-white px-1">email</code>,{" "}
                       <code className="rounded bg-white px-1">employeeCode</code>, <code className="rounded bg-white px-1">joinDate</code>. Optional:{" "}
                       <code className="rounded bg-white px-1">password</code> (otherwise auto-generated), <code className="rounded bg-white px-1">employmentType</code>,{" "}
                       <code className="rounded bg-white px-1">staffingMeta</code>.

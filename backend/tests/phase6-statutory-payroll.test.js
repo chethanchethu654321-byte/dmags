@@ -18,7 +18,7 @@ const registerCompany = async (overrides = {}) => {
   return res;
 };
 
-const seedEmployee = async (companyId, code = "EMP-P1") => {
+const seedEmployee = async (companyId, code = "EMP-P1", salary = 0) => {
   const user = await User.create({
     companyId,
     name: `Emp ${code}`,
@@ -26,7 +26,7 @@ const seedEmployee = async (companyId, code = "EMP-P1") => {
     password: "x".repeat(60),
     role: "Employee"
   });
-  return Employee.create({ companyId, userId: user._id, employeeCode: code, joinDate: new Date("2026-01-05") });
+  return Employee.create({ companyId, userId: user._id, employeeCode: code, joinDate: new Date("2026-01-05"), salary });
 };
 
 describe("Phase 6: statutory payroll", () => {
@@ -64,6 +64,30 @@ describe("Phase 6: statutory payroll", () => {
     expect(run.body.payslip.deductions.esiEmployee).toBe(150);
     expect(run.body.payslip.netPay).toBe(18650);
     expect(run.body.payslip.status).toBe("Draft");
+  });
+
+  it("runs statutory payroll for ALL active employees in one call, skipping those without salary", async () => {
+    const reg = await registerCompany();
+    const cid = reg.body.user.companyId;
+    await seedEmployee(cid, "EMP-A1", 600000); // salary fallback -> runs
+    await seedEmployee(cid, "EMP-A2", 900000); // salary fallback -> runs
+    await seedEmployee(cid, "EMP-A3", 0); // no salary -> skipped, not fatal
+
+    const res = await request(app)
+      .post("/api/payroll/statutory/run-all")
+      .set(authHeader(reg.body.token))
+      .send({ month: "2026-05" });
+    expect(res.status).toBe(200);
+    expect(res.body.ran).toBe(2);
+    expect(res.body.skipped).toBe(1);
+    expect(res.body.totalNetPay).toBeGreaterThan(0);
+    expect(res.body.errors).toHaveLength(1);
+
+    // Two Draft payslips now exist for the month — no per-employee clicking.
+    const slips = await request(app)
+      .get("/api/payroll/statutory/payslips?month=2026-05")
+      .set(authHeader(reg.body.token));
+    expect(slips.body.total).toBe(2);
   });
 
   it("derives structure from monthlyCtc when no explicit structure is given", async () => {

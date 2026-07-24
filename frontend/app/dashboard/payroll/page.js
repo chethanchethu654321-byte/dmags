@@ -100,6 +100,26 @@ export default function PayrollPage() {
     }
   };
 
+  // One click for finance: run payroll for every active employee for the month,
+  // instead of selecting them one at a time (each uses their salary fallback).
+  const runAll = async () => {
+    setBusy(true);
+    setFeedback({ message: "", type: "info" });
+    try {
+      const res = await apiRequest("/payroll/statutory/run-all", { method: "POST", body: JSON.stringify({ month }) });
+      await loadPayslips(month);
+      const skipNote = res.skipped ? ` ${res.skipped} skipped (no salary or locked).` : "";
+      setFeedback({
+        message: `Ran payroll for ${res.ran} employee(s) — total net ₹${(res.totalNetPay || 0).toLocaleString("en-IN")}.${skipNote} Review the drafts below, then finalize.`,
+        type: "success"
+      });
+    } catch (e) {
+      setFeedback({ message: e.message, type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const finalize = async (id) => {
     try {
       await apiRequest(`/payroll/statutory/payslips/${id}/finalize`, { method: "POST" });
@@ -273,9 +293,19 @@ export default function PayrollPage() {
             <input className="rounded border p-2 text-sm" type="number" placeholder="HRA" value={form.hra} onChange={(e) => setForm({ ...form, hra: e.target.value })} />
             <input className="rounded border p-2 text-sm" type="number" placeholder="Special allowance" value={form.specialAllowance} onChange={(e) => setForm({ ...form, specialAllowance: e.target.value })} />
           </div>
-          <button className="mt-3 rounded bg-slate-900 px-4 py-2 text-xs text-white disabled:opacity-40" disabled={busy} onClick={run}>
-            {busy ? "Computing…" : "Compute payslip"}
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className="rounded bg-slate-900 px-4 py-2 text-xs text-white disabled:opacity-40" disabled={busy} onClick={run}>
+              {busy ? "Computing…" : "Compute payslip"}
+            </button>
+            <button
+              className="rounded border border-slate-300 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+              disabled={busy}
+              onClick={runAll}
+              title="Generate draft payslips for every active employee this month"
+            >
+              {busy ? "Running…" : "Run for all active employees"}
+            </button>
+          </div>
 
           {preview ? (
             <div className="mt-4 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-2">
