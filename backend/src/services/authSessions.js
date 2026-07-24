@@ -11,15 +11,21 @@ const refreshTtlMs = () => {
   return days * 24 * 60 * 60 * 1000;
 };
 
+// `scope: "access"` positively marks a full session token. Other JWTs the system
+// mints (mfa-challenge, platform-admin) carry a different scope, and the auth
+// middleware refuses anything whose scope isn't "access" — so a challenge token
+// (issued on the password factor alone) can never be replayed as a session
+// (SEC-P4-001).
 const signAccessToken = (user) =>
   jwt.sign(
     {
       userId: user._id,
       role: user.role,
-      companyId: user.companyId
+      companyId: user.companyId,
+      scope: "access"
     },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "30m" }
+    { expiresIn: process.env.JWT_EXPIRES_IN || "30m", algorithm: "HS256" }
   );
 
 const cookieOptions = () => {

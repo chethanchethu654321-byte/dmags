@@ -58,7 +58,7 @@ const getKanbanView = async (req, res) => {
     return res.status(403).json({ message: "Forbidden" });
   }
 
-  const jobFilter = req.query.jobId ? { jobId: req.query.jobId } : {};
+  const jobFilter = req.query.jobId ? { jobId: String(req.query.jobId) } : {};
   const baseMatch = { companyId: req.user.companyId, ...jobFilter };
 
   const limitPerStage = Math.min(Math.max(Number(req.query.limitPerStage) || 100, 1), 200);

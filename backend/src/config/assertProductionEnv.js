@@ -17,8 +17,13 @@ function assertProductionEnv() {
     errors.push("CORS_ORIGINS must be set to a non-empty comma-separated allowlist.");
   }
 
-  if (!(process.env.JWT_SECRET || "").trim()) {
+  const jwtSecret = (process.env.JWT_SECRET || "").trim();
+  if (!jwtSecret) {
     errors.push("JWT_SECRET must be set to a non-empty value.");
+  } else if (jwtSecret.length < 32) {
+    // A short HMAC secret is brute-forceable, which would let an attacker forge
+    // session tokens. Require a high-entropy value in production (SEC-P4-002).
+    errors.push("JWT_SECRET must be at least 32 characters for adequate entropy.");
   }
 
   if (!(process.env.MONGO_URI || "").trim()) {

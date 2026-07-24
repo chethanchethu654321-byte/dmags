@@ -80,7 +80,7 @@ const uploadDocument = async (req, res) => {
 const listDocuments = async (req, res) => {
   const filter = await scopeForRole(req);
   if (!filter) return res.json({ page: 1, limit: 20, total: 0, data: [] });
-  if (req.query.employeeId && req.user.role !== "Employee") filter.employeeId = req.query.employeeId;
+  if (req.query.employeeId && req.user.role !== "Employee") filter.employeeId = String(req.query.employeeId);
 
   const { page, limit, skip } = parseListPagination(req.query);
   const [data, total] = await Promise.all([

@@ -55,8 +55,11 @@ const listChains = async (req, res) => {
 
 const listRequests = async (req, res) => {
   const filter = { companyId: req.user.companyId };
-  if (req.query.status) filter.status = req.query.status;
-  if (req.query.entityType) filter.entityType = req.query.entityType;
+  // Coerce to string so a query-operator object (?status[$ne]=x) cannot survive as
+  // a Mongo operator. (Scope is already tenant-bound by companyId above, so this is
+  // defense-in-depth against intra-tenant filter manipulation, not a boundary.)
+  if (req.query.status) filter.status = String(req.query.status);
+  if (req.query.entityType) filter.entityType = String(req.query.entityType);
   const data = await ApprovalRequest.find(filter).sort({ createdAt: -1 }).limit(100).lean();
   return res.json({ data });
 };

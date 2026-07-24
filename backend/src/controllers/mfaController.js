@@ -121,7 +121,7 @@ const verifyMfaChallenge = async (req, res) => {
   if (!challenge || !code) return res.status(400).json({ message: "challenge and code are required" });
   let decoded;
   try {
-    decoded = jwt.verify(challenge, process.env.JWT_SECRET);
+    decoded = jwt.verify(challenge, process.env.JWT_SECRET, { algorithms: ["HS256"] });
   } catch {
     return res.status(401).json({ message: "MFA challenge expired. Sign in again." });
   }

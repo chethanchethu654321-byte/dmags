@@ -23,7 +23,7 @@ const createTask = async (req, res) => {
 const listTasks = async (req, res) => {
   const filter = { companyId: req.user.companyId };
   if (req.query.employeeId) {
-    filter.employeeId = req.query.employeeId;
+    filter.employeeId = String(req.query.employeeId);
   } else if (req.user.role === "Employee") {
     const self = await Employee.findOne({ companyId: req.user.companyId, userId: req.user.userId })
       .select("_id")

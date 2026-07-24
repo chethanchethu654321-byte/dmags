@@ -12,7 +12,18 @@ const auth = async (req, res, next) => {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+
+    // Only full session tokens may authorize application routes. Tokens minted for
+    // other purposes — the MFA step-up challenge (scope "mfa-challenge") and the
+    // platform-operator token (scope "platform-admin") — also carry a userId/sig
+    // but must NOT be accepted here, or an attacker with just the password could
+    // replay the challenge and skip the second factor (SEC-P4-001). Legacy tokens
+    // predating the scope tag have no scope and remain valid until they expire.
+    if (decoded.scope && decoded.scope !== "access") {
+      return res.status(401).json({ message: "Invalid token" });
+    }
+
     const user = await User.findById(decoded.userId).select("-password").lean();
 
     if (!user) {

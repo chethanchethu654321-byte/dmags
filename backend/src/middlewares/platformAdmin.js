@@ -20,7 +20,7 @@ const signPlatformToken = () =>
 
 const verifyPlatformToken = (token) => {
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
     return decoded && decoded.scope === "platform-admin";
   } catch {
     return false;
