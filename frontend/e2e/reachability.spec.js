@@ -163,4 +163,46 @@ test.describe("workflows reachable through the UI", () => {
     await page.waitForTimeout(2500);
     expect(ssCalls, "submission status change did not fire").toContain(200);
   });
+
+  test("admin can list teammates and run GDPR export + password reset from settings", async ({ page, request }) => {
+    const { email, H } = await tenant(request);
+    const target = `t+${stamp()}@example.test`;
+    const mk = await request.post(`${API}/company/users`, { headers: H, data: { name: "Target User", email: target, password: PW, role: "Employee" } });
+    expect(mk.ok(), `create user -> ${mk.status()}`).toBeTruthy();
+
+    await login(page, email);
+    await page.goto("/dashboard/settings", { waitUntil: "networkidle" });
+    await page.waitForTimeout(1000);
+
+    // the teammate list must render the newly created user
+    await expect(page.getByText(target)).toBeVisible();
+
+    // GDPR data-subject export downloads a JSON file
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 20000 }),
+      page.getByRole("button", { name: /export data/i }).first().click()
+    ]);
+    expect(download.suggestedFilename()).toMatch(/data-subject.*\.json/);
+
+    // admin password reset returns a one-time password and shows it
+    const resetCalls = [];
+    page.on("response", (r) => { if (/users\/[^/]+\/reset-password/.test(r.url())) resetCalls.push(r.status()); });
+    await page.getByRole("button", { name: /reset password/i }).first().click();
+    await page.waitForTimeout(2500);
+    expect(resetCalls, "reset-password did not fire").toContain(200);
+    await expect(page.getByText(/new password for/i)).toBeVisible();
+  });
+
+  test("the header polls the unread-notification count", async ({ page, request }) => {
+    const { email } = await tenant(request);
+    await login(page, email);
+
+    const calls = [];
+    page.on("response", (r) => { if (/notifications\/unread-count/.test(r.url())) calls.push(r.status()); });
+    await page.goto("/dashboard/admin", { waitUntil: "networkidle" });
+    await page.waitForTimeout(1500);
+
+    await expect(page.getByRole("link", { name: /notifications/i }).first()).toBeVisible();
+    expect(calls, "unread-count endpoint was never polled").toContain(200);
+  });
 });

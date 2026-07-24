@@ -116,6 +116,19 @@ const createUserInTenant = async (req, res) => {
 };
 
 /**
+ * Lists the login users in the caller's tenant. Users could be created but never
+ * shown, which left the GDPR export/erase and password-reset endpoints (all keyed
+ * by userId) with no way to pick a target in the UI. Never returns the password.
+ */
+const listCompanyUsers = async (req, res) => {
+  const users = await User.find({ companyId: req.user.companyId })
+    .select("_id name email role isActive createdAt")
+    .sort({ createdAt: 1 })
+    .lean();
+  return res.json({ data: users, total: users.length });
+};
+
+/**
  * Admin sets or auto-generates a new password for a user in the same tenant.
  * All of the target user's sessions are revoked. When auto-generated, the
  * password is returned once in the response and never stored in plaintext.
@@ -171,5 +184,6 @@ module.exports = {
   updateCompanyProfile,
   completeOnboarding,
   createUserInTenant,
+  listCompanyUsers,
   adminResetUserPassword
 };

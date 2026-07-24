@@ -126,3 +126,48 @@ describe("Phase 1 functional certification", () => {
     );
   });
 });
+
+describe("Phase 0 follow-up — GET /company/users (enables GDPR/reset UI)", () => {
+  const admin = async () => {
+    const email = `cu-${Date.now()}${Math.floor(Math.random() * 1000)}@example.test`;
+    const res = await request(app)
+      .post("/api/auth/register-company-admin")
+      .send({ companyName: "CU Co", adminName: "CU Admin", email, password: "Password123abc" });
+    expect(res.status).toBe(201);
+    return { token: res.body.token, email };
+  };
+
+  it("lists the tenant's users and never returns the password", async () => {
+    const { token } = await admin();
+    const created = await request(app)
+      .post("/api/company/users")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ name: "Teammate", email: `mate-${Date.now()}@example.test`, password: "Password123abc", role: "HR" });
+    expect(created.status).toBe(201);
+
+    const res = await request(app).get("/api/company/users").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.data.length).toBe(2); // admin + teammate
+    for (const u of res.body.data) {
+      expect(u).toHaveProperty("email");
+      expect(u).toHaveProperty("role");
+      expect(u).not.toHaveProperty("password");
+    }
+  });
+
+  it("is Admin-only and tenant-scoped", async () => {
+    const { token } = await admin();
+    const lowEmail = `low-${Date.now()}@example.test`;
+    await request(app).post("/api/company/users").set("Authorization", `Bearer ${token}`)
+      .send({ name: "Low", email: lowEmail, password: "Password123abc", role: "Employee" });
+    const li = await request(app).post("/api/auth/login").send({ email: lowEmail, password: "Password123abc" });
+    const res = await request(app).get("/api/company/users").set("Authorization", `Bearer ${li.body.token}`);
+    expect(res.status).toBe(403);
+
+    // a second tenant cannot see the first tenant's users
+    const other = await admin();
+    const otherList = await request(app).get("/api/company/users").set("Authorization", `Bearer ${other.token}`);
+    expect(otherList.body.data.length).toBe(1); // only its own admin
+  });
+});

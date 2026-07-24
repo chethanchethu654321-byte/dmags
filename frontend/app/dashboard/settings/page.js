@@ -10,6 +10,11 @@ export default function SettingsPage() {
   const router = useRouter();
   const [profile, setProfile] = useState({ name: "", slug: "", billingEmail: "", whatsappBusinessNumber: "" });
   const [invite, setInvite] = useState({ name: "", email: "", password: "", role: "HR" });
+  // The workspace could create users but never list them, so the GDPR
+  // export/erase and admin password-reset endpoints (all keyed by userId) had no
+  // way to select a target. Now they operate on this list.
+  const [users, setUsers] = useState([]);
+  const [userBusy, setUserBusy] = useState("");
   const [integrations, setIntegrations] = useState(null);
   const [audit, setAudit] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -66,11 +71,69 @@ export default function SettingsPage() {
         setAudit(logs.items || []);
         const act = await apiRequest("/audit/activity?limit=30");
         setActivity(act.items || []);
+        await loadUsers();
       } catch (e) {
         setError(e.message);
       }
     })();
   }, [router]);
+
+  const loadUsers = async () => {
+    const res = await apiRequest("/company/users").catch(() => ({ data: [] }));
+    setUsers(res.data || []);
+  };
+
+  const exportUserData = async (u) => {
+    setUserBusy(u._id);
+    setError("");
+    try {
+      const data = await apiRequest(`/company/data-subject/${u._id}/export`);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `data-subject-${u.email}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMessage(`Exported all data held for ${u.email}.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUserBusy("");
+    }
+  };
+
+  const eraseUserData = async (u) => {
+    setUserBusy(u._id);
+    setError("");
+    try {
+      await apiRequest(`/company/data-subject/${u._id}/erase`, { method: "POST", body: JSON.stringify({}) });
+      await loadUsers();
+      setMessage(`Erased personal data for ${u.email}. The account is disabled; records are retained for audit integrity.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUserBusy("");
+    }
+  };
+
+  const resetUserPassword = async (u) => {
+    setUserBusy(u._id);
+    setError("");
+    try {
+      // No newPassword body → the API auto-generates one and returns it once.
+      const res = await apiRequest(`/company/users/${u._id}/reset-password`, { method: "POST", body: JSON.stringify({}) });
+      if (res.temporaryPassword) {
+        setMessage(`New password for ${u.email}: ${res.temporaryPassword} — share it securely; it will not be shown again.`);
+      } else {
+        setMessage(`Password reset for ${u.email}. Their sessions have been revoked.`);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUserBusy("");
+    }
+  };
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -136,6 +199,7 @@ export default function SettingsPage() {
       });
       setMessage(`Teammate added as ${invite.role}. They can sign in at Login using this email and password.`);
       setInvite({ name: "", email: "", password: "", role: "HR" });
+      await loadUsers();
     } catch (e) {
       setError(e.message);
     }
@@ -249,6 +313,51 @@ export default function SettingsPage() {
               Add teammate
             </button>
           </form>
+
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold text-slate-900">Existing teammates</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Reset a password (revokes their sessions), or handle a GDPR/DPDP data-subject request: export everything held about a person, or erase their personal data while retaining records for audit integrity.
+            </p>
+            <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Email</th>
+                    <th className="px-3 py-2">Role</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.length ? users.map((u) => (
+                    <tr key={u._id} className="border-t border-slate-100">
+                      <td className="px-3 py-2">{u.name}</td>
+                      <td className="px-3 py-2">{u.email}</td>
+                      <td className="px-3 py-2">{u.role}</td>
+                      <td className="px-3 py-2">{u.isActive === false ? "Disabled" : "Active"}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap gap-1">
+                          <button type="button" disabled={userBusy === u._id} className="rounded border border-slate-300 px-2 py-1 font-semibold text-slate-700 disabled:opacity-50" onClick={() => resetUserPassword(u)}>
+                            Reset password
+                          </button>
+                          <button type="button" disabled={userBusy === u._id} className="rounded border border-slate-300 px-2 py-1 font-semibold text-slate-700 disabled:opacity-50" onClick={() => exportUserData(u)}>
+                            Export data
+                          </button>
+                          <button type="button" disabled={userBusy === u._id} className="rounded border border-rose-300 px-2 py-1 font-semibold text-rose-700 disabled:opacity-50" onClick={() => eraseUserData(u)}>
+                            Erase data
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan={5} className="px-3 py-3 text-slate-600">No teammates yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         {integrations ? (

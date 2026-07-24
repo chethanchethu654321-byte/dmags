@@ -109,6 +109,9 @@ export default function DashboardShell({
   const navigation = useMemo(() => getNavigationForRole(user?.role), [user?.role]);
   const [activeHash, setActiveHash] = useState("");
   const [visibilityByHref, setVisibilityByHref] = useState({});
+  // GET /notifications/unread-count powered nothing in the UI; the header now
+  // shows a live unread badge from it, refreshed on navigation and on a poll.
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const logout = () => {
     clearSession();
@@ -131,6 +134,24 @@ export default function DashboardShell({
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refreshUnread = async () => {
+      try {
+        const res = await apiRequest("/notifications/unread-count");
+        if (!cancelled) setUnreadCount(Number(res?.unread) || 0);
+      } catch {
+        /* transient — leave the last known count */
+      }
+    };
+    refreshUnread(); // on mount and whenever the route changes
+    const id = setInterval(refreshUnread, 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [pathname]);
 
   // Every route otherwise shares the root layout's title, so screen-reader users
   // and tab-switchers cannot tell pages apart (WCAG 2.4.2 Page Titled, QA-005).
@@ -292,6 +313,18 @@ export default function DashboardShell({
                   <div className="w-full sm:w-auto sm:min-w-[200px]">
                     <GlobalSearch role={user?.role} />
                   </div>
+                  <Link
+                    href="/dashboard/notifications"
+                    aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                    className="relative rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    <span aria-hidden="true">🔔</span>
+                    {unreadCount > 0 ? (
+                      <span className="absolute -right-1 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    ) : null}
+                  </Link>
                   <div className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
                     {roleBadge}
                   </div>
