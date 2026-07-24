@@ -122,7 +122,7 @@ export default function LoginPage() {
                 onChange={(e) => setForm({ ...form, workspaceSlug: e.target.value })}
                 placeholder="e.g. acme-inc"
               />
-              <p className="mt-1 text-xs text-slate-500">Shown after signup and in Settings. Required if your email exists on more than one tenant.</p>
+              <p className="mt-1 text-xs text-slate-500">Shown after signup and in Settings. Required if your email exists on more than one workspace.</p>
             </div>
             <div>
               <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-slate-700">Email</label>

@@ -26,7 +26,7 @@ export default function DashboardAnalytics() {
   }, []);
 
   if (!data) {
-    return <p className="text-sm text-slate-500">Analytics unavailable or loading...</p>;
+    return <p className="text-sm text-slate-500">Analytics unavailable or loading…</p>;
   }
 
   return (

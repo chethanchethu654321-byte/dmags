@@ -21,7 +21,7 @@ export default function HomePage() {
   }, [router]);
 
   useEffect(() => {
-    apiRequest("/billing/plans")
+    apiRequest("/billing/plans", { public: true })
       .then((res) => setPlans(Array.isArray(res) ? res : []))
       .catch(() => setPlans([]));
   }, []);

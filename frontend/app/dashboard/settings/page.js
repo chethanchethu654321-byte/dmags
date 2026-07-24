@@ -451,7 +451,7 @@ export default function SettingsPage() {
 
         <section className="card">
           <h2 className="text-lg font-semibold text-slate-900">API activity</h2>
-          <p className="mt-1 text-sm text-slate-600">Recent authenticated API requests for this tenant.</p>
+          <p className="mt-1 text-sm text-slate-600">Recent authenticated API requests for this workspace.</p>
           <ul className="mt-4 max-h-72 space-y-2 overflow-y-auto text-sm">
             {activity.map((row) => (
               <li key={row._id} className="rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 font-mono text-xs text-slate-700">

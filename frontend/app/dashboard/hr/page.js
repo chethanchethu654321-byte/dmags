@@ -1018,7 +1018,7 @@ export default function HRDashboard() {
                 setReimPage(1);
                 setReimSearch(e.target.value);
               }}
-              searchPlaceholder="Search reimbursements..."
+              searchPlaceholder="Search reimbursements…"
               items={pagedReim}
               page={reimPage}
               pageSize={pageSize}
@@ -1061,7 +1061,7 @@ export default function HRDashboard() {
                 setHolidayPage(1);
                 setHolidaySearch(e.target.value);
               }}
-              searchPlaceholder="Search holidays..."
+              searchPlaceholder="Search holidays…"
               items={pagedHoliday}
               page={holidayPage}
               pageSize={pageSize}

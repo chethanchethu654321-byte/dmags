@@ -985,7 +985,7 @@ export default function RecruiterDashboard() {
                 setInterviewPage(1);
                 setInterviewSearch(e.target.value);
               }}
-              searchPlaceholder="Search interviews..."
+              searchPlaceholder="Search interviews…"
               items={pagedInterviews}
               page={interviewPage}
               pageSize={pageSize}
@@ -1029,7 +1029,7 @@ export default function RecruiterDashboard() {
                 setOfferPage(1);
                 setOfferSearch(e.target.value);
               }}
-              searchPlaceholder="Search offers..."
+              searchPlaceholder="Search offers…"
               items={pagedOffers}
               page={offerPage}
               pageSize={pageSize}

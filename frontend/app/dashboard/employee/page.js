@@ -170,7 +170,7 @@ export default function EmployeeDashboard() {
         <div className="grid gap-6 xl:grid-cols-2">
           <div id="profile">
             <SectionBlock title="My profile">
-              <p className="text-sm text-slate-600">{employee ? `Employee Code: ${employee.employeeCode}` : "Profile loading..."}</p>
+              <p className="text-sm text-slate-600">{employee ? `Employee Code: ${employee.employeeCode}` : "Profile loading…"}</p>
               <p className="mt-2 text-sm text-slate-600">Department: {employee?.department || "Not available"}</p>
               <p className="mt-2 text-sm text-slate-600">Designation: {employee?.designation || "Not available"}</p>
             </SectionBlock>

@@ -199,14 +199,14 @@ export default function AdminDashboard() {
   const planSlug = data.billing?.company?.planSlug || company?.planSlug || "Trial";
 
   const kpis = [
-    { title: "Total employees", value: data.loading ? "..." : data.employees.length, subtitle: "Active people records" },
-    { title: "Active jobs", value: data.loading ? "..." : data.jobs.length, subtitle: "Open hiring requirements" },
-    { title: "Candidates in pipeline", value: data.loading ? "..." : pipelineTotal, subtitle: "Across all stages" },
-    { title: "Pending leaves", value: data.loading ? "..." : pendingLeaves.length, subtitle: "Needs approval review" },
-    { title: "Pending reimbursements", value: data.loading ? "..." : pendingReimbursements.length, subtitle: "Awaiting finance action" },
-    { title: "Payroll this month", value: data.loading ? "..." : payrollThisMonth.length ? "Generated" : "Pending", subtitle: currentMonth },
-    { title: "Subscription", value: data.loading ? "..." : subscriptionStatus, subtitle: `Plan: ${planSlug}` },
-    { title: "Performance cycles", value: data.loading ? "..." : data.cycles.length, subtitle: `${data.okrs.length} OKRs, ${data.ratings.length} ratings` }
+    { title: "Total employees", value: data.loading ? "…" : data.employees.length, subtitle: "Active people records" },
+    { title: "Active jobs", value: data.loading ? "…" : data.jobs.length, subtitle: "Open hiring requirements" },
+    { title: "Candidates in pipeline", value: data.loading ? "…" : pipelineTotal, subtitle: "Across all stages" },
+    { title: "Pending leaves", value: data.loading ? "…" : pendingLeaves.length, subtitle: "Needs approval review" },
+    { title: "Pending reimbursements", value: data.loading ? "…" : pendingReimbursements.length, subtitle: "Awaiting finance action" },
+    { title: "Payroll this month", value: data.loading ? "…" : payrollThisMonth.length ? "Generated" : "Pending", subtitle: currentMonth },
+    { title: "Subscription", value: data.loading ? "…" : subscriptionStatus, subtitle: `Plan: ${planSlug}` },
+    { title: "Performance cycles", value: data.loading ? "…" : data.cycles.length, subtitle: `${data.okrs.length} OKRs, ${data.ratings.length} ratings` }
   ];
 
   const attentionItems = [

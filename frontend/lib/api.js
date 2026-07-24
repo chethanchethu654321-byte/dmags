@@ -70,12 +70,17 @@ export async function refreshSession() {
 }
 
 async function authorizedFetch(path, options = {}) {
+  // `public: true` marks an endpoint that needs no auth (e.g. the landing page's
+  // pricing). We skip the refresh-cookie bootstrap and the 401-retry for it, so a
+  // logged-out visitor no longer triggers a spurious POST /auth/refresh -> 401
+  // (harmless but it logged a console error on every public page load).
+  const { public: isPublic, ...fetchOptions } = options;
   const doFetch = (token) =>
     fetch(`${API_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       credentials: "include",
       headers: {
-        ...(options.headers || {}),
+        ...(fetchOptions.headers || {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       }
     });
@@ -83,14 +88,15 @@ async function authorizedFetch(path, options = {}) {
   // On reload the in-memory token is gone; hydrate from the refresh cookie once
   // before the first call so we don't force an unnecessary 401 round-trip.
   const isAuthPath = path.startsWith("/auth/");
-  if (!getToken() && !isAuthPath && typeof window !== "undefined") {
+  const skipRefresh = isAuthPath || isPublic;
+  if (!getToken() && !skipRefresh && typeof window !== "undefined") {
     await refreshSession();
   }
 
   let response = await doFetch(getToken());
 
   // Access tokens are short-lived; on 401 try one silent refresh and retry.
-  if (response.status === 401 && !isAuthPath && typeof window !== "undefined") {
+  if (response.status === 401 && !skipRefresh && typeof window !== "undefined") {
     const newToken = await refreshSession();
     if (newToken) {
       response = await doFetch(newToken);
