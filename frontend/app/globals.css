@@ -6,6 +6,20 @@ body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
 
+/* Respect users who ask for less motion (WCAG 2.3.3): neutralize transitions,
+   animations, and smooth scrolling. The app has no large/auto-playing motion —
+   only hover transitions — so this is defense-in-depth for the OS-level setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @layer components {
   .input-field {
     @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20;

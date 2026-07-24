@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
@@ -23,6 +23,27 @@ export default function PlatformPage() {
   // the console showed a list and actions but no drill-down.
   const [detail, setDetail] = useState(null);
   const limit = 25;
+
+  // Accessible dialog behaviour for the tenant-detail modal (A11Y-P6-002): move
+  // focus into it on open, close on Escape, and restore focus to the trigger on
+  // close, so keyboard and screen-reader users are never stranded.
+  const closeBtnRef = useRef(null);
+  const lastFocusedRef = useRef(null);
+  useEffect(() => {
+    if (!detail) return undefined;
+    lastFocusedRef.current = document.activeElement;
+    closeBtnRef.current?.focus();
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setDetail(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === "function") {
+        lastFocusedRef.current.focus();
+      }
+    };
+  }, [detail]);
 
   const call = useCallback(
     async (path, options = {}) => {
@@ -289,7 +310,7 @@ export default function PlatformPage() {
                   <h2 className="text-lg font-bold text-white">{detail.company?.name}</h2>
                   <p className="font-mono text-xs text-slate-500">{detail.company?.slug}</p>
                 </div>
-                <button type="button" onClick={() => setDetail(null)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:text-white">
+                <button ref={closeBtnRef} type="button" onClick={() => setDetail(null)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:text-white">
                   Close
                 </button>
               </div>

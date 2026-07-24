@@ -230,6 +230,15 @@ export default function DashboardShell({
   return (
     <AuthGuard allowedRoles={allowedRoles}>
       <div className="min-h-screen bg-slate-50 text-slate-900">
+        {/* Skip link lives here — where the repeated sidebar nav and the
+            #main-content target both exist (WCAG 2.4.1). Public single-form pages
+            have no nav block to bypass, so they need none. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-indigo-600 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Skip to main content
+        </a>
         <div className="flex min-h-screen">
           <aside
             className={`fixed inset-y-0 left-0 z-50 w-72 border-r border-slate-200 bg-slate-100/95 p-4 backdrop-blur transition-transform lg:translate-x-0 ${

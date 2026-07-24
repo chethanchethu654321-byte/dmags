@@ -11,13 +11,14 @@ const stamp = () => `${Date.now()}${Math.floor(Math.random() * 10000)}`;
 const PASSWORD = "Password123abc";
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
-// Pages reachable without a session.
-const PUBLIC_ROUTES = ["/login", "/signup", "/forgot-password", "/reset-password", "/verify-email"];
+// Pages reachable without a session (incl. the marketing landing page).
+const PUBLIC_ROUTES = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email"];
 // Authenticated pages, incl. the form-heavy ones that regressed historically.
 const PRIVATE_ROUTES = [
   "/dashboard/admin", "/dashboard/hr", "/dashboard/recruiter", "/dashboard/staffing",
   "/dashboard/documents", "/dashboard/settings", "/dashboard/approvals",
-  "/dashboard/payroll", "/dashboard/security", "/dashboard/people", "/dashboard/reports"
+  "/dashboard/payroll", "/dashboard/security", "/dashboard/people", "/dashboard/reports",
+  "/dashboard/employee", "/dashboard/billing", "/dashboard/notifications"
 ];
 
 const scan = async (page) => {
@@ -68,5 +69,64 @@ test.describe("accessibility (axe, WCAG 2.1 A/AA)", () => {
       if (violations.length) failures.push(describeViolations(route, violations));
     }
     expect(failures, failures.join("\n\n")).toEqual([]);
+  });
+});
+
+// Keyboard-operability checks that axe cannot assert (WCAG 2.1.1 / 2.4.1 / 2.1.2).
+test.describe("keyboard navigation", () => {
+  const login = async (page, request) => {
+    const email = `kbd+${stamp()}@example.test`;
+    const reg = await request.post(`${API}/auth/register-company-admin`, {
+      data: { companyName: `Kbd Co ${stamp()}`, adminName: "Kbd Admin", email, password: PASSWORD }
+    });
+    expect(reg.ok()).toBeTruthy();
+    await page.goto("/login");
+    await page.locator('input[type="email"]').fill(email);
+    await page.locator('input[type="password"]').fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(/\/(onboarding|dashboard)/, { timeout: 30000 });
+  };
+
+  test("skip link is the first focusable and jumps focus to main content", async ({ page, request }) => {
+    await login(page, request);
+    await page.goto("/dashboard/admin", { waitUntil: "networkidle" });
+
+    // It must be the FIRST tabbable element in DOM order (so a keyboard user hits
+    // it before the repeated sidebar nav) — WCAG 2.4.1.
+    const isFirstTabbable = await page.evaluate(() => {
+      const focusables = document.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      return focusables[0] && focusables[0].getAttribute("href") === "#main-content";
+    });
+    expect(isFirstTabbable, "skip link is not the first focusable element").toBe(true);
+
+    // Focusable and functional: focusing it and pressing Enter moves focus to main.
+    const skip = page.getByRole("link", { name: /skip to main content/i });
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    const mainFocused = await page.evaluate(() => document.activeElement?.id);
+    expect(mainFocused).toBe("main-content");
+  });
+
+  test("login form is fully keyboard-operable (no trap; reaches submit)", async ({ page }) => {
+    await page.goto("/login", { waitUntil: "networkidle" });
+    await page.locator('input[type="email"]').focus();
+    await page.keyboard.type("kbd@example.test");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(PASSWORD);
+    // Tabbing forward must eventually land on the Sign in button — proving focus
+    // is not trapped and the primary action is reachable by keyboard alone.
+    let reached = false;
+    for (let i = 0; i < 8; i++) {
+      const isSubmit = await page.evaluate(() => {
+        const el = document.activeElement;
+        return !!el && el.tagName === "BUTTON" && /sign in/i.test(el.textContent || "");
+      });
+      if (isSubmit) { reached = true; break; }
+      await page.keyboard.press("Tab");
+    }
+    expect(reached, "Sign in button not reachable via keyboard").toBe(true);
   });
 });
