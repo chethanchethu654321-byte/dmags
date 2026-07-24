@@ -44,8 +44,7 @@ export const navigationByRole = {
     {
       label: "Payroll",
       items: [
-        { label: "Statutory Payroll", href: "/dashboard/payroll" },
-        { label: "Basic Payroll", href: "/dashboard/admin#payroll" },
+        { label: "Payroll", href: "/dashboard/payroll" },
         { label: "Payslips", href: "/dashboard/employee#payslips" }
       ]
     },
@@ -107,8 +106,7 @@ export const navigationByRole = {
     { label: "Holidays", href: "/dashboard/hr#holidays" },
     { label: "Shifts", href: "/dashboard/hr#shifts" },
     { label: "Reimbursements", href: "/dashboard/hr#reimbursements" },
-    { label: "Basic Payroll", href: "/dashboard/hr#payroll" },
-    { label: "Statutory Payroll", href: "/dashboard/payroll" },
+    { label: "Payroll", href: "/dashboard/payroll" },
     { label: "Performance", href: "/dashboard/hr#performance" },
     { label: "Approvals", href: "/dashboard/approvals" },
     { label: "Reports & Metrics", href: "/dashboard/reports" },

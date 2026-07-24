@@ -1,15 +1,16 @@
 const express = require("express");
-const { runPayroll, markPayrollPaid, listPayrolls } = require("../controllers/payrollController");
-const { auth, requireRoles } = require("../middlewares/auth");
+const { listPayrolls } = require("../controllers/payrollController");
+const { auth } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
-const validate = require("../middlewares/validate");
-const { payrollRun } = require("../validation/schemas");
 
 const router = express.Router();
 
 router.use(auth);
+
+// Basic payroll was merged into statutory payroll: the run and mark-paid write
+// paths are retired (POST / and PUT /:id/paid). Run payroll via
+// POST /api/payroll/statutory/run instead. This GET remains so historical basic
+// payroll records stay readable for analytics and CSV export.
 router.get("/", asyncHandler(listPayrolls));
-router.post("/", requireRoles("Admin", "HR"), validate({ body: payrollRun }), asyncHandler(runPayroll));
-router.put("/:id/paid", requireRoles("Admin", "HR"), asyncHandler(markPayrollPaid));
 
 module.exports = router;

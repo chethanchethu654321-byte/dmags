@@ -5,6 +5,7 @@ const {
   runStatutoryPayroll,
   listPayslips,
   finalizePayslip,
+  markPayslipPaid,
   downloadPayslipPdf,
   downloadRegister
 } = require("../controllers/statutoryPayrollController");
@@ -25,6 +26,7 @@ router.put("/policy", requireRoles("Admin"), validate({ body: payrollPolicyUpdat
 router.post("/run", requireRoles("Admin", "HR"), validate({ body: statutoryRun }), asyncHandler(runStatutoryPayroll));
 router.get("/payslips", requireRoles("Admin", "HR"), asyncHandler(listPayslips));
 router.post("/payslips/:id/finalize", requireRoles("Admin", "HR"), asyncHandler(finalizePayslip));
+router.post("/payslips/:id/pay", requireRoles("Admin", "HR"), asyncHandler(markPayslipPaid));
 router.get("/payslips/:id/pdf", requireRoles("Admin", "HR"), asyncHandler(downloadPayslipPdf));
 router.get("/registers/:type", requireRoles("Admin", "HR"), asyncHandler(downloadRegister));
 

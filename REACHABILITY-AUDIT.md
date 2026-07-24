@@ -127,6 +127,8 @@ Carried forward as **correct** to have no UI: the 12 external/infra endpoints in
 
 ## 7. Product Architecture Review — Group A (Basic Payroll)
 
+> **Resolution (2026-07-24): Option 2 (merge) was chosen and implemented.** The standalone basic run (`POST /api/payroll`) and mark-paid (`PUT /api/payroll/:id/paid`) are retired; statutory payroll is now the single run path. Bonuses, variable components and salary revisions are entered on the payroll page and applied to the statutory payslip on the next run (bonus + earning components add to net; deduction components subtract; a run with no CTC falls back to the employee's current salary/12). Payslips gained a Finalized → Paid transition (`POST /api/payroll/statutory/payslips/:id/pay`). The `Payroll` model and `GET /api/payroll` are kept read-only for historical analytics/CSV export. The "Basic Payroll" sidebar entry was removed and "Statutory Payroll" renamed to **Payroll**. Reachability after the merge: **168 endpoints, 153 UI-reachable, 3 with no consumer** — all 3 deliberate redundancies (resume-parse text variant, single-attendance vs bulk, pipeline-logs vs candidate timeline); **zero Group A endpoints remain unreachable.** The original recommendation is retained below for the record.
+
 **Not implemented. This is a recommendation.**
 
 ### What exists

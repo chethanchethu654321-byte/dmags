@@ -185,7 +185,7 @@ export default function HRDashboard() {
         safe("/jobs", { data: [] }),
         safe("/pipeline", []),
         safe("/interviews", { data: [] }),
-        safe("/payroll", { data: [] }),
+        safe("/payroll/statutory/payslips", { data: [] }),
         safe("/leaves", { data: [] }),
         safe("/performance/cycles", []),
         safe("/performance/okrs", []),

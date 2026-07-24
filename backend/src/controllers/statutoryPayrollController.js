@@ -1,6 +1,9 @@
+const mongoose = require("mongoose");
 const PayrollPolicy = require("../models/PayrollPolicy");
 const Payslip = require("../models/Payslip");
 const Employee = require("../models/Employee");
+const PayrollComponent = require("../models/PayrollComponent");
+const Bonus = require("../models/Bonus");
 const Company = require("../models/Company");
 const { computeStatutoryPayroll, resolvePolicy, DEFAULT_POLICY } = require("../services/statutoryPayroll");
 const { buildPayslipPdfBuffer } = require("../services/payslipPdf");
@@ -54,6 +57,8 @@ const updatePolicy = async (req, res) => {
 };
 
 /** Computes (and upserts as Draft) a statutory payslip for an employee/month. */
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
 const runStatutoryPayroll = async (req, res) => {
   const { employeeId, month, structure, monthlyCtc, tdsInputs } = req.body;
 
@@ -70,14 +75,56 @@ const runStatutoryPayroll = async (req, res) => {
     return res.status(409).json({ message: "This pay cycle is locked and cannot be re-run." });
   }
 
+  // Basic and statutory payroll were merged. When the caller gives neither a
+  // structure nor an explicit CTC, fall back to the employee's current monthly
+  // salary — which salary revisions keep up to date — so a plain run just works.
+  let effectiveCtc = monthlyCtc;
+  if (!structure && (effectiveCtc == null || effectiveCtc === "")) {
+    if (!Number.isFinite(Number(employee.salary)) || Number(employee.salary) <= 0) {
+      return res.status(400).json({ message: "No salary structure, CTC, or employee salary is available to run payroll." });
+    }
+    effectiveCtc = round2(Number(employee.salary) / 12);
+  }
+
   const policyDoc = await loadPolicyDoc(req.user.companyId);
   const result = computeStatutoryPayroll({
     structure,
-    monthlyCtc,
+    monthlyCtc: effectiveCtc,
     policy: policyDoc || {},
     derivation: policyDoc?.derivation,
     tdsInputs: tdsInputs || {}
   });
+
+  // Layer the advanced adjustments (bonus + variable components) on top of the
+  // statutory computation. Statutory deductions (PF/ESI/PT/TDS) stay computed on
+  // the salary structure; one-off bonuses and variable components are applied to
+  // net pay and shown separately on the payslip. (Documented as a provisional
+  // simplification — as with all statutory output, validate with a CA.)
+  const [componentSums, bonusAgg] = await Promise.all([
+    PayrollComponent.aggregate([
+      { $match: { companyId: new mongoose.Types.ObjectId(req.user.companyId), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
+      { $group: { _id: "$componentType", total: { $sum: "$amount" } } }
+    ]),
+    Bonus.aggregate([
+      { $match: { companyId: new mongoose.Types.ObjectId(req.user.companyId), employeeId: new mongoose.Types.ObjectId(String(employeeId)), month } },
+      { $group: { _id: null, total: { $sum: "$amount" } } }
+    ])
+  ]);
+  let variableEarnings = 0;
+  let variableDeductions = 0;
+  componentSums.forEach((r) => {
+    if (r._id === "Earning") variableEarnings += Number(r.total) || 0;
+    if (r._id === "Deduction") variableDeductions += Number(r.total) || 0;
+  });
+  const bonusTotal = bonusAgg[0]?.total ? Number(bonusAgg[0].total) : 0;
+
+  const adjustedEarnings = { ...result.earnings, bonus: round2(bonusTotal), variableEarnings: round2(variableEarnings) };
+  const adjustedDeductions = {
+    ...result.deductions,
+    variableDeductions: round2(variableDeductions),
+    total: round2(result.deductions.total + variableDeductions)
+  };
+  const adjustedNet = round2(result.netPay + bonusTotal + variableEarnings - variableDeductions);
 
   const payslip = await Payslip.findOneAndUpdate(
     { companyId: req.user.companyId, employeeId, month },
@@ -85,10 +132,10 @@ const runStatutoryPayroll = async (req, res) => {
       companyId: req.user.companyId,
       employeeId,
       month,
-      earnings: result.earnings,
-      deductions: result.deductions,
+      earnings: adjustedEarnings,
+      deductions: adjustedDeductions,
       employer: result.employer,
-      netPay: result.netPay,
+      netPay: adjustedNet,
       ctcMonthly: result.ctcMonthly,
       esiApplicable: result.esiApplicable,
       tdsProjection: result.tdsProjection,
@@ -141,6 +188,28 @@ const finalizePayslip = async (req, res) => {
     resourceType: "Payslip",
     resourceId: payslip._id,
     metadata: { month: payslip.month },
+    req
+  });
+  return res.json(payslip);
+};
+
+// Marks a finalized payslip as Paid. Replaces the retired basic payroll
+// PUT /payroll/:id/paid — the payslip is now the single payroll record.
+const markPayslipPaid = async (req, res) => {
+  const payslip = await Payslip.findOne({ _id: req.params.id, companyId: req.user.companyId });
+  if (!payslip) return res.status(404).json({ message: "Payslip not found" });
+  if (payslip.status !== "Finalized") {
+    return res.status(409).json({ message: "Finalize the payslip before marking it paid." });
+  }
+  payslip.status = "Paid";
+  await payslip.save();
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "payroll.payslip_paid",
+    resourceType: "Payslip",
+    resourceId: payslip._id,
+    metadata: { month: payslip.month, netPay: payslip.netPay },
     req
   });
   return res.json(payslip);
@@ -234,6 +303,7 @@ module.exports = {
   runStatutoryPayroll,
   listPayslips,
   finalizePayslip,
+  markPayslipPaid,
   downloadPayslipPdf,
   downloadRegister
 };

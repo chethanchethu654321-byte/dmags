@@ -22,6 +22,13 @@ export default function PayrollPage() {
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
+  // Basic payroll was merged in: bonuses, variable components and salary
+  // revisions are entered here and applied to the statutory payslip on the next
+  // run for that month.
+  const [bonusForm, setBonusForm] = useState({ employeeId: "", amount: "", reason: "" });
+  const [componentForm, setComponentForm] = useState({ employeeId: "", componentType: "Earning", name: "", amount: "" });
+  const [revisionForm, setRevisionForm] = useState({ employeeId: "", revisedSalary: "", effectiveFrom: "", reason: "" });
+  const [revisionHistory, setRevisionHistory] = useState([]);
 
   const loadPayslips = async (m) => {
     const res = await apiRequest(`/payroll/statutory/payslips?month=${m}&limit=100`).catch(() => ({ data: [] }));
@@ -67,10 +74,8 @@ export default function PayrollPage() {
       return;
     }
     const usingStructure = form.basic || form.hra || form.specialAllowance;
-    if (!usingStructure && !form.monthlyCtc) {
-      setFeedback({ message: "Enter a monthly CTC or a salary structure.", type: "error" });
-      return;
-    }
+    // Neither CTC nor structure is required now: the run falls back to the
+    // employee's current monthly salary (kept current by salary revisions).
     setBusy(true);
     setFeedback({ message: "", type: "info" });
     try {
@@ -81,7 +86,7 @@ export default function PayrollPage() {
           hra: Number(form.hra) || 0,
           specialAllowance: Number(form.specialAllowance) || 0
         };
-      } else {
+      } else if (form.monthlyCtc) {
         body.monthlyCtc = Number(form.monthlyCtc);
       }
       const res = await apiRequest("/payroll/statutory/run", { method: "POST", body: JSON.stringify(body) });
@@ -103,6 +108,93 @@ export default function PayrollPage() {
     } catch (e) {
       setFeedback({ message: e.message, type: "error" });
     }
+  };
+
+  const markPaid = async (id) => {
+    try {
+      await apiRequest(`/payroll/statutory/payslips/${id}/pay`, { method: "POST" });
+      await loadPayslips(month);
+      setFeedback({ message: "Payslip marked paid.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message, type: "error" });
+    }
+  };
+
+  const grantBonus = async () => {
+    if (!bonusForm.employeeId || !bonusForm.amount) {
+      setFeedback({ message: "Pick an employee and a bonus amount.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/payroll-advanced/bonus", {
+        method: "POST",
+        body: JSON.stringify({
+          employeeId: bonusForm.employeeId,
+          month,
+          amount: Number(bonusForm.amount),
+          ...(bonusForm.reason.trim() ? { reason: bonusForm.reason.trim() } : {})
+        })
+      });
+      setBonusForm({ employeeId: "", amount: "", reason: "" });
+      setFeedback({ message: `Bonus recorded for ${month}. Re-run payroll to include it.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not record the bonus.", type: "error" });
+    }
+  };
+
+  const addComponent = async () => {
+    if (!componentForm.employeeId || !componentForm.name.trim() || !componentForm.amount) {
+      setFeedback({ message: "Pick an employee, a name and an amount.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/payroll-advanced/components", {
+        method: "POST",
+        body: JSON.stringify({
+          employeeId: componentForm.employeeId,
+          month,
+          componentType: componentForm.componentType,
+          name: componentForm.name.trim(),
+          amount: Number(componentForm.amount)
+        })
+      });
+      setComponentForm({ employeeId: "", componentType: "Earning", name: "", amount: "" });
+      setFeedback({ message: `Component recorded for ${month}. Re-run payroll to include it.`, type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not record the component.", type: "error" });
+    }
+  };
+
+  const reviseSalary = async () => {
+    if (!revisionForm.employeeId || !revisionForm.revisedSalary || !revisionForm.effectiveFrom) {
+      setFeedback({ message: "Pick an employee, a new salary and an effective date.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/payroll-advanced/salary-revision", {
+        method: "POST",
+        body: JSON.stringify({
+          employeeId: revisionForm.employeeId,
+          revisedSalary: Number(revisionForm.revisedSalary),
+          effectiveFrom: revisionForm.effectiveFrom,
+          ...(revisionForm.reason.trim() ? { reason: revisionForm.reason.trim() } : {})
+        })
+      });
+      await loadRevisionHistory(revisionForm.employeeId);
+      setRevisionForm({ ...revisionForm, revisedSalary: "", reason: "" });
+      setFeedback({ message: "Salary revised. Future payroll runs use the new figure.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not revise the salary.", type: "error" });
+    }
+  };
+
+  const loadRevisionHistory = async (employeeId) => {
+    if (!employeeId) {
+      setRevisionHistory([]);
+      return;
+    }
+    const res = await apiRequest(`/payroll-advanced/salary-revision/${employeeId}`).catch(() => ({ data: [] }));
+    setRevisionHistory(res.data || []);
   };
 
   const download = async (path, filename) => {
@@ -257,6 +349,11 @@ export default function PayrollPage() {
                               Finalize
                             </button>
                           ) : null}
+                          {p.status === "Finalized" ? (
+                            <button className="rounded bg-slate-900 px-2 py-1 text-white" onClick={() => markPaid(p._id)}>
+                              Mark paid
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -267,6 +364,64 @@ export default function PayrollPage() {
           ) : (
             <p className="text-xs text-slate-500">No payslips for {month} yet. Run payroll above.</p>
           )}
+        </SectionBlock>
+
+        <SectionBlock title="Adjustments for this month">
+          <p className="mb-3 text-xs text-slate-600">
+            Bonuses and variable components you record for <strong>{month}</strong> are applied to the statutory payslip the next time you run payroll for that employee. Salary revisions update the base pay used by future runs.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 p-3">
+              <p className="text-xs font-semibold text-slate-700">One-off bonus</p>
+              <div className="mt-2 space-y-2">
+                <select aria-label="Bonus employee" className="w-full rounded border p-2 text-xs" value={bonusForm.employeeId} onChange={(e) => setBonusForm({ ...bonusForm, employeeId: e.target.value })}>
+                  <option value="">Employee…</option>
+                  {employees.map((e) => <option key={e._id} value={e._id}>{e.userId?.name || e.employeeCode}</option>)}
+                </select>
+                <input aria-label="Bonus amount" type="number" min="0" className="w-full rounded border p-2 text-xs" placeholder="Amount" value={bonusForm.amount} onChange={(e) => setBonusForm({ ...bonusForm, amount: e.target.value })} />
+                <input aria-label="Bonus reason" className="w-full rounded border p-2 text-xs" placeholder="Reason (optional)" value={bonusForm.reason} onChange={(e) => setBonusForm({ ...bonusForm, reason: e.target.value })} />
+                <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={grantBonus}>Record bonus</button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 p-3">
+              <p className="text-xs font-semibold text-slate-700">Variable component</p>
+              <div className="mt-2 space-y-2">
+                <select aria-label="Component employee" className="w-full rounded border p-2 text-xs" value={componentForm.employeeId} onChange={(e) => setComponentForm({ ...componentForm, employeeId: e.target.value })}>
+                  <option value="">Employee…</option>
+                  {employees.map((e) => <option key={e._id} value={e._id}>{e.userId?.name || e.employeeCode}</option>)}
+                </select>
+                <select aria-label="Component type" className="w-full rounded border p-2 text-xs" value={componentForm.componentType} onChange={(e) => setComponentForm({ ...componentForm, componentType: e.target.value })}>
+                  <option value="Earning">Earning</option>
+                  <option value="Deduction">Deduction</option>
+                </select>
+                <input aria-label="Component name" className="w-full rounded border p-2 text-xs" placeholder="Name (e.g. Internet)" value={componentForm.name} onChange={(e) => setComponentForm({ ...componentForm, name: e.target.value })} />
+                <input aria-label="Component amount" type="number" min="0" className="w-full rounded border p-2 text-xs" placeholder="Amount" value={componentForm.amount} onChange={(e) => setComponentForm({ ...componentForm, amount: e.target.value })} />
+                <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={addComponent}>Add component</button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 p-3">
+              <p className="text-xs font-semibold text-slate-700">Salary revision</p>
+              <div className="mt-2 space-y-2">
+                <select aria-label="Revision employee" className="w-full rounded border p-2 text-xs" value={revisionForm.employeeId} onChange={(e) => { setRevisionForm({ ...revisionForm, employeeId: e.target.value }); loadRevisionHistory(e.target.value); }}>
+                  <option value="">Employee…</option>
+                  {employees.map((e) => <option key={e._id} value={e._id}>{e.userId?.name || e.employeeCode}</option>)}
+                </select>
+                <input aria-label="Revised annual salary" type="number" min="0" className="w-full rounded border p-2 text-xs" placeholder="New annual salary" value={revisionForm.revisedSalary} onChange={(e) => setRevisionForm({ ...revisionForm, revisedSalary: e.target.value })} />
+                <input aria-label="Revision effective date" type="date" className="w-full rounded border p-2 text-xs" value={revisionForm.effectiveFrom} onChange={(e) => setRevisionForm({ ...revisionForm, effectiveFrom: e.target.value })} />
+                <input aria-label="Revision reason" className="w-full rounded border p-2 text-xs" placeholder="Reason (optional)" value={revisionForm.reason} onChange={(e) => setRevisionForm({ ...revisionForm, reason: e.target.value })} />
+                <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={reviseSalary}>Revise salary</button>
+                {revisionHistory.length ? (
+                  <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
+                    {revisionHistory.slice(0, 4).map((r) => (
+                      <li key={r._id}>{money(r.previousSalary)} → <strong>{money(r.revisedSalary)}</strong> · {r.effectiveFrom ? new Date(r.effectiveFrom).toLocaleDateString() : ""}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </div>
+          </div>
         </SectionBlock>
 
         {policy ? (

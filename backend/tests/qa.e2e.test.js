@@ -272,29 +272,19 @@ describe("TalentOS backend QA suite", () => {
       salary: 60000
     });
 
+    // Basic payroll merged into statutory: run via the statutory endpoint.
     const payroll = await request(app)
-      .post("/api/payroll")
+      .post("/api/payroll/statutory/run")
       .set(authHeader(token))
-      .send({
-        employeeId: employee._id.toString(),
-        month: "2026-04",
-        baseSalary: 60000,
-        deductions: 5000,
-        bonus: 2500
-      });
+      .send({ employeeId: employee._id.toString(), month: "2026-04", monthlyCtc: 60000 });
     expect(payroll.status).toBe(200);
-    expect(payroll.body.netPay).toBe(57500);
+    expect(payroll.body.payslip.netPay).toBeGreaterThan(0);
+    expect(payroll.body.payslip.ctcMonthly).toBeGreaterThan(0);
 
     const invalid = await request(app)
-      .post("/api/payroll")
+      .post("/api/payroll/statutory/run")
       .set(authHeader(token))
-      .send({
-        employeeId: employee._id.toString(),
-        month: "2026-13",
-        baseSalary: "not-number",
-        deductions: 5000,
-        bonus: 2500
-      });
+      .send({ employeeId: employee._id.toString(), month: "2026-13", monthlyCtc: 60000 });
     expect(invalid.status).toBe(400);
   });
 
@@ -563,19 +553,14 @@ describe("TalentOS backend QA suite", () => {
       amount: 1500,
       isVariable: true
     });
+    // Merged: the earning component flows into the statutory payslip as a
+    // variable earning that increases net pay.
     const payroll = await request(app)
-      .post("/api/payroll")
+      .post("/api/payroll/statutory/run")
       .set(authHeader(token))
-      .send({
-        employeeId: employee._id.toString(),
-        month: "2026-05",
-        baseSalary: 50000,
-        deductions: 2000,
-        bonus: 0
-      });
+      .send({ employeeId: employee._id.toString(), month: "2026-05", monthlyCtc: 50000 });
     expect(payroll.status).toBe(200);
-    expect(payroll.body.netPay).toBe(49500);
-    expect(payroll.body.breakdown.componentEarnings).toBe(1500);
+    expect(payroll.body.payslip.earnings.variableEarnings).toBe(1500);
   });
 
   it("returns analytics meta when date range query is applied", async () => {

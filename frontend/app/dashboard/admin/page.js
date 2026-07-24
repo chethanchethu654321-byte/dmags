@@ -83,7 +83,7 @@ export default function AdminDashboard() {
         apiRequest("/pipeline").catch(() => []),
         apiRequest("/leaves").catch(() => ({ data: [] })),
         apiRequest("/reimbursements").catch(() => ({ data: [] })),
-        apiRequest("/payroll").catch(() => ({ data: [] })),
+        apiRequest("/payroll/statutory/payslips").catch(() => ({ data: [] })),
         apiRequest("/interviews").catch(() => ({ data: [] })),
         apiRequest("/performance/cycles").catch(() => ({ data: [] })),
         apiRequest("/performance/okrs").catch(() => ({ data: [] })),

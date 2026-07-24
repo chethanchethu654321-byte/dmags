@@ -272,6 +272,10 @@ const salaryStructure = z
     otherAllowances: z.coerce.number().min(0).optional()
   })
   .optional();
+// Basic and statutory payroll were merged: the statutory run is now the single
+// payroll path. When neither a structure nor monthlyCtc is provided it falls
+// back to the employee's current salary/12 (which salary revisions update), so
+// the refine no longer forces the caller to supply one.
 const statutoryRun = z
   .object({
     employeeId: objectId,
@@ -285,11 +289,34 @@ const statutoryRun = z
       })
       .optional()
   })
-  .refine((v) => v.structure || v.monthlyCtc != null, {
+  .refine((v) => true, {
     message: "Provide either a salary structure or monthlyCtc"
   });
 // Policy blobs are admin-only config; the engine reads specific numeric fields
 // with coercion, so a permissive shape is acceptable here.
+// Advanced payroll inputs (bonus, variable components, salary revisions). These
+// feed the statutory payslip run. Previously the routes had no validation and
+// the controllers spread `...req.body` into Mongoose (mass-assignment).
+const payrollComponentCreate = z.object({
+  employeeId: objectId,
+  month: yearMonth,
+  componentType: z.enum(["Earning", "Deduction"]),
+  name: shortText(120),
+  amount: nonNegativeNumber
+});
+const bonusGrant = z.object({
+  employeeId: objectId,
+  month: yearMonth,
+  amount: nonNegativeNumber,
+  reason: z.string().trim().max(500).optional()
+});
+const salaryRevisionCreate = z.object({
+  employeeId: objectId,
+  revisedSalary: nonNegativeNumber,
+  effectiveFrom: isoDateString,
+  reason: z.string().trim().max(500).optional()
+});
+
 const payrollPolicyUpdate = z.object({
   country: z.string().trim().max(4).optional(),
   pf: z.record(z.any()).optional(),
@@ -453,6 +480,9 @@ module.exports = {
   payrollRun,
   statutoryRun,
   payrollPolicyUpdate,
+  payrollComponentCreate,
+  bonusGrant,
+  salaryRevisionCreate,
   approvalChainConfigure,
   approvalAct,
   entityTypeParam,
