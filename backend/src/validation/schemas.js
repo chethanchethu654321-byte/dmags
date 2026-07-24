@@ -385,12 +385,26 @@ const employeeSetManager = z.object({
 });
 
 // ---- Performance ----
+// Aligned with the OKR model, which requires `title` and `quarter` and stores
+// keyResults as { title, targetValue, currentValue } objects. The prior schema
+// used `objective` and made `quarter` optional, so every create hit a Mongoose
+// ValidationError ("Path `title`/`quarter` is required") — the endpoint was
+// non-functional, not merely UI-less.
 const okrCreate = z.object({
   employeeId: objectId,
-  objective: shortText(300),
-  keyResults: z.array(z.string().trim().max(500)).max(20).optional(),
-  quarter: z.string().trim().max(20).optional(),
-  progress: z.coerce.number().min(0).max(100).optional()
+  title: shortText(300),
+  quarter: z.string().trim().min(1).max(20),
+  status: z.enum(["Draft", "Active", "Completed"]).optional(),
+  keyResults: z
+    .array(
+      z.object({
+        title: shortText(300),
+        targetValue: z.coerce.number().min(0),
+        currentValue: z.coerce.number().min(0).optional()
+      })
+    )
+    .max(20)
+    .optional()
 });
 const appraisalCycleCreate = z.object({
   name: shortText(160),

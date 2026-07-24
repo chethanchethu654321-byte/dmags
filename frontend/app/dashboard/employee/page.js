@@ -21,6 +21,10 @@ export default function EmployeeDashboard() {
   const [okrs, setOkrs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  // "Apply Leave" pointed at a read-only section: POST /leaves had no form, so
+  // employees could not actually request leave in the product.
+  const [leaveForm, setLeaveForm] = useState({ leaveType: "Casual", fromDate: "", toDate: "", reason: "" });
+  const [feedback, setFeedback] = useState({ message: "", type: "info" });
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +61,8 @@ export default function EmployeeDashboard() {
           apiRequest("/shifts"),
           apiRequest("/leaves"),
           apiRequest("/reimbursements"),
-          apiRequest("/attendance").catch(() => ({ data: [] })),
+          // Was apiRequest("/attendance") which 404s — attendance is per-employee.
+          apiRequest(`/attendance/${self._id}`).catch(() => ({ data: [] })),
           apiRequest("/payroll").catch(() => ({ data: [] })),
           apiRequest("/holidays").catch(() => ({ data: [] })),
           apiRequest("/performance/okrs").catch(() => ({ data: [] }))
@@ -84,6 +89,40 @@ export default function EmployeeDashboard() {
       cancelled = true;
     };
   }, []);
+
+  const reloadLeaves = async () => {
+    if (!employee) return;
+    const res = await apiRequest("/leaves").catch(() => ({ data: [] }));
+    setLeaves((res?.data || []).filter((item) => item.employeeId === employee._id));
+  };
+
+  const requestLeave = async () => {
+    if (!employee) {
+      setFeedback({ message: "No employee record is linked to your account.", type: "error" });
+      return;
+    }
+    if (!leaveForm.fromDate || !leaveForm.toDate || !leaveForm.reason.trim()) {
+      setFeedback({ message: "Choose dates and enter a reason.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/leaves", {
+        method: "POST",
+        body: JSON.stringify({
+          employeeId: employee._id,
+          leaveType: leaveForm.leaveType,
+          fromDate: leaveForm.fromDate,
+          toDate: leaveForm.toDate,
+          reason: leaveForm.reason.trim()
+        })
+      });
+      setLeaveForm({ leaveType: "Casual", fromDate: "", toDate: "", reason: "" });
+      await reloadLeaves();
+      setFeedback({ message: "Leave request submitted.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not submit the leave request.", type: "error" });
+    }
+  };
 
   const pendingLeaves = leaves.filter((item) => item.status === "Pending");
   const pendingReimbursements = reimbursements.filter((item) => item.status === "Pending");
@@ -157,18 +196,42 @@ export default function EmployeeDashboard() {
 
         <div className="grid gap-6 xl:grid-cols-2">
           <div id="leaves">
-            <SectionBlock title="My leaves">
+            <SectionBlock title="Apply for leave">
+              <div className="space-y-2">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <select
+                    aria-label="Leave type"
+                    className="rounded border p-2 text-xs"
+                    value={leaveForm.leaveType}
+                    onChange={(e) => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}
+                  >
+                    {["Casual", "Sick", "Annual"].map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                  <input aria-label="Leave from date" type="date" className="rounded border p-2 text-xs" value={leaveForm.fromDate} onChange={(e) => setLeaveForm({ ...leaveForm, fromDate: e.target.value })} />
+                  <input aria-label="Leave to date" type="date" className="rounded border p-2 text-xs" value={leaveForm.toDate} onChange={(e) => setLeaveForm({ ...leaveForm, toDate: e.target.value })} />
+                </div>
+                <input aria-label="Leave reason" className="w-full rounded border p-2 text-xs" placeholder="Reason" value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} />
+                <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={requestLeave}>
+                  Submit leave request
+                </button>
+              </div>
+              <FeedbackBanner message={feedback.message} type={feedback.type} />
+
+              <p className="mt-4 text-xs font-medium text-slate-700">My leave requests</p>
               {leaves.length ? (
-                <div className="space-y-3">
-                  {leaves.slice(0, 5).map((item) => (
-                    <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div className="mt-1 space-y-2">
+                  {leaves.slice(0, 8).map((item) => (
+                    <div key={item._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
                       <p className="text-sm font-medium text-slate-900">{item.leaveType || "Leave request"}</p>
-                      <p className="mt-1 text-xs text-slate-500">{item.status || "Pending"}</p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {item.status || "Pending"}
+                        {item.fromDate ? ` · ${new Date(item.fromDate).toLocaleDateString()} → ${new Date(item.toDate).toLocaleDateString()}` : ""}
+                      </p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">No leave requests found.</p>
+                <p className="mt-1 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">No leave requests yet.</p>
               )}
             </SectionBlock>
           </div>

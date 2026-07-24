@@ -25,21 +25,24 @@ export default function ReportsPage() {
   const [funnel, setFunnel] = useState(null);
   const [attrition, setAttrition] = useState(null);
   const [headcount, setHeadcount] = useState(null);
+  const [offers, setOffers] = useState(null);
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
 
   useEffect(() => {
     (async () => {
       try {
-        const [m, f, a, h] = await Promise.all([
+        const [m, f, a, h, o] = await Promise.all([
           apiRequest("/reports/metrics"),
           apiRequest("/reports/recruitment-funnel"),
           apiRequest("/reports/attrition"),
-          apiRequest("/reports/headcount")
+          apiRequest("/reports/headcount"),
+          apiRequest("/reports/offers")
         ]);
         setMetrics(m);
         setFunnel(f);
         setAttrition(a);
         setHeadcount(h);
+        setOffers(o);
       } catch (e) {
         setFeedback({ message: e.message, type: "error" });
       }
@@ -139,6 +142,28 @@ export default function ReportsPage() {
                 </ul>
               ) : (
                 <p className="mt-2 text-slate-500">No exits recorded.</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Loading…</p>
+          )}
+        </SectionBlock>
+
+        <SectionBlock
+          title="Offers"
+          rightSlot={<button className="text-xs font-semibold text-indigo-600" onClick={() => downloadCsv("/reports/offers", "offers.csv")}>Export CSV</button>}
+        >
+          {offers ? (
+            <div className="text-xs text-slate-600">
+              <p>Decided: <strong>{offers.decided}</strong> · Acceptance rate: <strong>{offers.acceptanceRate}%</strong></p>
+              {offers.rows?.length ? (
+                <ul className="mt-2 space-y-1">
+                  {offers.rows.map((r) => (
+                    <li key={r.status}>{r.status}: {r.count}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-slate-500">No offers recorded.</p>
               )}
             </div>
           ) : (

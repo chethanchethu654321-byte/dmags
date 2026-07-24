@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { getUser, roleRoutes } from "@/lib/auth";
+import { apiRequest } from "@/lib/api";
 
 export default function HomePage() {
   const router = useRouter();
+  // Public pricing (GET /billing/plans is unauthenticated) had no surface; the
+  // landing page mentioned "Plans & billing" but never showed the actual plans.
+  const [plans, setPlans] = useState([]);
 
   useEffect(() => {
     const user = getUser();
@@ -15,6 +19,12 @@ export default function HomePage() {
       router.replace(roleRoutes[user.role] || "/dashboard");
     }
   }, [router]);
+
+  useEffect(() => {
+    apiRequest("/billing/plans")
+      .then((res) => setPlans(Array.isArray(res) ? res : []))
+      .catch(() => setPlans([]));
+  }, []);
 
   const user = typeof window !== "undefined" ? getUser() : null;
   if (user) return null;
@@ -57,6 +67,35 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
+
+        {plans.length ? (
+          <section id="pricing" className="mt-20">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900">Plans</h2>
+            <p className="mt-2 text-sm text-slate-600">Start on a trial and upgrade any time. No credit card required to begin.</p>
+            <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {plans.map((plan) => (
+                <li key={plan.slug} className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                  <h3 className="text-lg font-semibold text-slate-900">{plan.name}</h3>
+                  {plan.description ? <p className="mt-1 text-sm text-slate-600">{plan.description}</p> : null}
+                  <p className="mt-4 text-2xl font-bold text-slate-900">
+                    {plan.priceMonthly ? `${plan.currency || ""} ${plan.priceMonthly}` : "Free"}
+                    {plan.priceMonthly ? <span className="text-sm font-normal text-slate-500"> / month</span> : null}
+                  </p>
+                  {Array.isArray(plan.features) && plan.features.length ? (
+                    <ul className="mt-4 space-y-1 text-sm text-slate-600">
+                      {plan.features.map((f, i) => (
+                        <li key={i}>• {f}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <Link href="/signup" className="mt-6 inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+                    Get started
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   );

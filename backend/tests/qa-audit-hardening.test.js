@@ -171,3 +171,50 @@ describe("Phase 0 follow-up — GET /company/users (enables GDPR/reset UI)", () 
     expect(otherList.body.data.length).toBe(1); // only its own admin
   });
 });
+
+describe("Groups B/C/D — schema/model alignment", () => {
+  const admin = async () => {
+    const email = `bcd-${Date.now()}${Math.floor(Math.random() * 1000)}@example.test`;
+    const res = await request(app).post("/api/auth/register-company-admin")
+      .send({ companyName: "BCD Co", adminName: "BCD Admin", email, password: "Password123abc" });
+    expect(res.status).toBe(201);
+    return res.body.token;
+  };
+  const mkEmployee = async (token) => {
+    const res = await request(app).post("/api/employees").set("Authorization", `Bearer ${token}`)
+      .send({ fullName: "Emp", email: `e-${Date.now()}${Math.random()}@example.test`, employeeCode: `E${Date.now()}`.slice(0, 18), joinDate: "2024-01-01", salary: 600000 });
+    expect(res.status).toBe(201);
+    return res.body._id;
+  };
+
+  // The OKR Zod schema sent `objective` while the model required `title`+`quarter`,
+  // so every create hit a Mongoose ValidationError. Now aligned.
+  it("POST /api/performance/okrs succeeds with title + quarter", async () => {
+    const token = await admin();
+    const employeeId = await mkEmployee(token);
+    const res = await request(app).post("/api/performance/okrs").set("Authorization", `Bearer ${token}`)
+      .send({ employeeId, title: "Ship reporting", quarter: "Q1 FY26" });
+    expect(res.status).toBe(201);
+    expect(res.body.title).toBe("Ship reporting");
+    expect(res.body.quarter).toBe("Q1 FY26");
+  });
+
+  it("POST /api/performance/okrs rejects a missing quarter (schema now matches model)", async () => {
+    const token = await admin();
+    const employeeId = await mkEmployee(token);
+    const res = await request(app).post("/api/performance/okrs").set("Authorization", `Bearer ${token}`)
+      .send({ employeeId, title: "No quarter" });
+    expect(res.status).toBe(400);
+  });
+
+  it("GET /api/company/users powers the settings user list (already added); org chart reports resolve", async () => {
+    const token = await admin();
+    const mgr = await mkEmployee(token);
+    const rep = await mkEmployee(token);
+    const patch = await request(app).patch(`/api/employees/${rep}/manager`).set("Authorization", `Bearer ${token}`).send({ managerId: mgr });
+    expect(patch.status).toBe(200);
+    const reports = await request(app).get(`/api/employees/${mgr}/reports`).set("Authorization", `Bearer ${token}`);
+    expect(reports.status).toBe(200);
+    expect(reports.body.data.some((r) => String(r._id) === String(rep))).toBe(true);
+  });
+});

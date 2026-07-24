@@ -12,6 +12,10 @@ const money = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDig
 export default function PayrollPage() {
   const [employees, setEmployees] = useState([]);
   const [policy, setPolicy] = useState(null);
+  // PUT /payroll/statutory/policy had no UI ("a settings UI is coming"). The
+  // salary-derivation split is the safe field to expose; raw PF/ESI rates stay
+  // read-only (they are provisional and need a CA's sign-off).
+  const [derivation, setDerivation] = useState({ basicPercent: "", hraPercentOfBasic: "" });
   const [payslips, setPayslips] = useState([]);
   const [month, setMonth] = useState(thisMonth());
   const [form, setForm] = useState({ employeeId: "", monthlyCtc: "", basic: "", hra: "", specialAllowance: "" });
@@ -24,12 +28,34 @@ export default function PayrollPage() {
     setPayslips(res.data || []);
   };
 
+  const savePolicyDerivation = async () => {
+    const body = { derivation: {} };
+    if (derivation.basicPercent !== "") body.derivation.basicPercent = Number(derivation.basicPercent);
+    if (derivation.hraPercentOfBasic !== "") body.derivation.hraPercentOfBasic = Number(derivation.hraPercentOfBasic);
+    if (!Object.keys(body.derivation).length) {
+      setFeedback({ message: "Enter at least one derivation percentage.", type: "error" });
+      return;
+    }
+    try {
+      const updated = await apiRequest("/payroll/statutory/policy", { method: "PUT", body: JSON.stringify(body) });
+      if (updated?.policy) setPolicy(updated);
+      setFeedback({ message: "Salary derivation updated.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not update the policy.", type: "error" });
+    }
+  };
+
   useEffect(() => {
     (async () => {
       const emp = await apiRequest("/employees?limit=100").catch(() => ({ data: [] }));
       setEmployees(emp.data || []);
       const pol = await apiRequest("/payroll/statutory/policy").catch(() => null);
       setPolicy(pol);
+      const d = pol?.policy?.derivation || {};
+      setDerivation({
+        basicPercent: d.basicPercent != null ? String(d.basicPercent) : "",
+        hraPercentOfBasic: d.hraPercentOfBasic != null ? String(d.hraPercentOfBasic) : ""
+      });
       await loadPayslips(month);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,15 +270,28 @@ export default function PayrollPage() {
         </SectionBlock>
 
         {policy ? (
-          <SectionBlock title="Statutory configuration (read-only)">
-            <p className="mb-2 text-xs text-slate-500">
-              Effective rates for this workspace. An admin can override these via the API; a settings UI is coming.
-            </p>
+          <SectionBlock title="Statutory configuration">
             <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
               <p>PF: {policy.policy.pf.employeePercent}% employee, ceiling ₹{policy.policy.pf.wageCeiling}</p>
               <p>ESI: {policy.policy.esi.employeePercent}% / {policy.policy.esi.employerPercent}% up to ₹{policy.policy.esi.grossCeiling}</p>
               <p>TDS regime: {policy.policy.tds.regime}, std deduction ₹{policy.policy.tds.standardDeduction}</p>
               <p>PT: {policy.policy.professionalTax.enabled ? "configured slabs" : "disabled"}</p>
+            </div>
+            <p className="mt-3 mb-1 text-xs text-slate-500">
+              Statutory rates are provisional FY defaults — validate with a CA before disbursement. You can configure how gross salary derives basic and HRA:
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label htmlFor="pol-basic" className="mb-1 block text-[11px] font-medium text-slate-700">Basic % of gross</label>
+                <input id="pol-basic" type="number" min="1" max="100" className="w-28 rounded border p-2 text-xs" value={derivation.basicPercent} onChange={(e) => setDerivation({ ...derivation, basicPercent: e.target.value })} />
+              </div>
+              <div>
+                <label htmlFor="pol-hra" className="mb-1 block text-[11px] font-medium text-slate-700">HRA % of basic</label>
+                <input id="pol-hra" type="number" min="0" max="100" className="w-28 rounded border p-2 text-xs" value={derivation.hraPercentOfBasic} onChange={(e) => setDerivation({ ...derivation, hraPercentOfBasic: e.target.value })} />
+              </div>
+              <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={savePolicyDerivation}>
+                Save derivation
+              </button>
             </div>
           </SectionBlock>
         ) : null}

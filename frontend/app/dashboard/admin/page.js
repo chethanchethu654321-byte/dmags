@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import DashboardAnalytics from "@/components/DashboardAnalytics";
@@ -65,64 +65,124 @@ export default function AdminDashboard() {
     ratings: [],
     billing: null
   });
+  const [feedback, setFeedback] = useState({ message: "", type: "info" });
+  // Performance was read-only: cycles, OKRs and ratings could be listed but
+  // none could be created in the product (all three POSTs were API-only).
+  const [selectedCycleId, setSelectedCycleId] = useState("");
+  const [cycleForm, setCycleForm] = useState({ name: "", startDate: "", endDate: "" });
+  const [ratingForm, setRatingForm] = useState({ employeeId: "", score: "", feedback: "" });
+  const [okrForm, setOkrForm] = useState({ employeeId: "", title: "", quarter: "" });
+
+  const reload = useCallback(async (cycleIdForRatings) => {
+    try {
+      const [
+        employees, jobs, pipeline, leaves, reimbursements, payroll, interviews, cycles, okrs, billing
+      ] = await Promise.all([
+        apiRequest("/employees").catch(() => ({ data: [] })),
+        apiRequest("/jobs").catch(() => ({ data: [] })),
+        apiRequest("/pipeline").catch(() => []),
+        apiRequest("/leaves").catch(() => ({ data: [] })),
+        apiRequest("/reimbursements").catch(() => ({ data: [] })),
+        apiRequest("/payroll").catch(() => ({ data: [] })),
+        apiRequest("/interviews").catch(() => ({ data: [] })),
+        apiRequest("/performance/cycles").catch(() => ({ data: [] })),
+        apiRequest("/performance/okrs").catch(() => ({ data: [] })),
+        apiRequest("/billing/state").catch(() => null)
+      ]);
+
+      const cycleRows = asApiList(cycles);
+      const ratingCycleId = cycleIdForRatings || cycleRows[0]?._id;
+      const ratings = ratingCycleId ? await apiRequest(`/performance/ratings/${ratingCycleId}`).catch(() => ({ data: [] })) : { data: [] };
+
+      setSelectedCycleId(ratingCycleId || "");
+      setData({
+        loading: false,
+        error: "",
+        employees: employees?.data || [],
+        jobs: jobs?.data || [],
+        pipeline: Array.isArray(pipeline) ? pipeline : [],
+        leaves: leaves?.data || [],
+        reimbursements: asApiList(reimbursements),
+        payroll: payroll?.data || [],
+        interviews: asApiList(interviews),
+        cycles: cycleRows,
+        okrs: asApiList(okrs),
+        ratings: asApiList(ratings),
+        billing
+      });
+    } catch (error) {
+      setData((current) => ({ ...current, loading: false, error: error.message || "Unable to load dashboard." }));
+    }
+  }, []);
+
+  const createCycle = async () => {
+    if (!cycleForm.name.trim() || !cycleForm.startDate || !cycleForm.endDate) {
+      setFeedback({ message: "Cycle name, start and end dates are required.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/performance/cycles", {
+        method: "POST",
+        body: JSON.stringify({ name: cycleForm.name.trim(), startDate: cycleForm.startDate, endDate: cycleForm.endDate, status: "Active" })
+      });
+      setCycleForm({ name: "", startDate: "", endDate: "" });
+      await reload();
+      setFeedback({ message: "Appraisal cycle created (Active).", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not create the appraisal cycle.", type: "error" });
+    }
+  };
+
+  const submitRating = async () => {
+    if (!selectedCycleId || !ratingForm.employeeId || ratingForm.score === "") {
+      setFeedback({ message: "Pick a cycle, an employee and a score.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/performance/ratings", {
+        method: "POST",
+        body: JSON.stringify({
+          cycleId: selectedCycleId,
+          employeeId: ratingForm.employeeId,
+          score: Number(ratingForm.score),
+          ...(ratingForm.feedback.trim() ? { feedback: ratingForm.feedback.trim() } : {})
+        })
+      });
+      setRatingForm({ employeeId: "", score: "", feedback: "" });
+      await reload(selectedCycleId);
+      setFeedback({ message: "Rating submitted.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not submit the rating.", type: "error" });
+    }
+  };
+
+  const createOkr = async () => {
+    if (!okrForm.employeeId || !okrForm.title.trim() || !okrForm.quarter.trim()) {
+      setFeedback({ message: "Pick an employee, a title and a quarter.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/performance/okrs", {
+        method: "POST",
+        body: JSON.stringify({ employeeId: okrForm.employeeId, title: okrForm.title.trim(), quarter: okrForm.quarter.trim() })
+      });
+      setOkrForm({ employeeId: "", title: "", quarter: "" });
+      await reload(selectedCycleId);
+      setFeedback({ message: "OKR created.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not create the OKR.", type: "error" });
+    }
+  };
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const [
-          employees,
-          jobs,
-          pipeline,
-          leaves,
-          reimbursements,
-          payroll,
-          interviews,
-          cycles,
-          okrs,
-          billing
-        ] = await Promise.all([
-          apiRequest("/employees").catch(() => ({ data: [] })),
-          apiRequest("/jobs").catch(() => ({ data: [] })),
-          apiRequest("/pipeline").catch(() => []),
-          apiRequest("/leaves").catch(() => ({ data: [] })),
-          apiRequest("/reimbursements").catch(() => ({ data: [] })),
-          apiRequest("/payroll").catch(() => ({ data: [] })),
-          apiRequest("/interviews").catch(() => ({ data: [] })),
-          apiRequest("/performance/cycles").catch(() => ({ data: [] })),
-          apiRequest("/performance/okrs").catch(() => ({ data: [] })),
-          apiRequest("/billing/state").catch(() => null)
-        ]);
-
-        const cycleRows = asApiList(cycles);
-        const ratings = cycleRows.length ? await apiRequest(`/performance/ratings/${cycleRows[0]._id}`).catch(() => ({ data: [] })) : { data: [] };
-
-        if (!active) return;
-        setData({
-          loading: false,
-          error: "",
-          employees: employees?.data || [],
-          jobs: jobs?.data || [],
-          pipeline: Array.isArray(pipeline) ? pipeline : [],
-          leaves: leaves?.data || [],
-          reimbursements: asApiList(reimbursements),
-          payroll: payroll?.data || [],
-          interviews: asApiList(interviews),
-          cycles: cycleRows,
-          okrs: asApiList(okrs),
-          ratings: asApiList(ratings),
-          billing
-        });
-      } catch (error) {
-        if (!active) return;
-        setData((current) => ({ ...current, loading: false, error: error.message || "Unable to load dashboard." }));
-      }
-    })();
-
+    reload().finally(() => {
+      if (!active) return;
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
 
   const company = getCompany();
   const pipelineTotal = useMemo(
@@ -178,6 +238,7 @@ export default function AdminDashboard() {
     >
       <div className="space-y-6">
         <FeedbackBanner message={data.error} type="error" />
+        <FeedbackBanner message={feedback.message} type={feedback.type} />
 
         <section className="rounded-3xl border border-slate-200 bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-6 text-white shadow-sm">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -305,24 +366,62 @@ export default function AdminDashboard() {
           </div>
 
           <div id="performance">
-            <SectionBlock title="Performance snapshot">
-              {data.cycles.length || data.okrs.length ? (
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                    {data.cycles.length} appraisal cycles, {data.okrs.length} OKRs, and {data.ratings.length} ratings available.
-                  </div>
-                  {data.cycles.slice(0, 3).map((cycle) => (
-                    <div key={cycle._id} className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                      <p className="text-sm font-medium text-slate-900">{cycle.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {cycle.status || "Planned"} · {formatDate(cycle.startDate)} to {formatDate(cycle.endDate)}
-                      </p>
+            <SectionBlock title="Performance — cycles, ratings & OKRs">
+              <div className="space-y-4">
+                {/* Create an appraisal cycle (ratings require an Active cycle). */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-semibold text-slate-700">New appraisal cycle</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <input aria-label="Cycle name" className="rounded border p-2 text-xs" placeholder="e.g. FY25 H1 Review" value={cycleForm.name} onChange={(e) => setCycleForm({ ...cycleForm, name: e.target.value })} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input aria-label="Cycle start date" type="date" className="rounded border p-2 text-xs" value={cycleForm.startDate} onChange={(e) => setCycleForm({ ...cycleForm, startDate: e.target.value })} />
+                      <input aria-label="Cycle end date" type="date" className="rounded border p-2 text-xs" value={cycleForm.endDate} onChange={(e) => setCycleForm({ ...cycleForm, endDate: e.target.value })} />
                     </div>
-                  ))}
+                  </div>
+                  <button type="button" className="mt-2 rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={createCycle}>
+                    Create cycle
+                  </button>
                 </div>
-              ) : (
-                <EmptyState message="No appraisal cycles or OKRs yet. Create a cycle to start performance planning and reviews." />
-              )}
+
+                {data.cycles.length ? (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                    <p className="text-xs font-semibold text-slate-700">Submit a rating</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <select aria-label="Rating cycle" className="rounded border p-2 text-xs" value={selectedCycleId} onChange={(e) => { setSelectedCycleId(e.target.value); reload(e.target.value); }}>
+                        {data.cycles.map((c) => <option key={c._id} value={c._id}>{c.name} ({c.status})</option>)}
+                      </select>
+                      <select aria-label="Rating employee" className="rounded border p-2 text-xs" value={ratingForm.employeeId} onChange={(e) => setRatingForm({ ...ratingForm, employeeId: e.target.value })}>
+                        <option value="">Employee…</option>
+                        {data.employees.map((e) => <option key={e._id} value={e._id}>{e.userId?.name || e.employeeCode}</option>)}
+                      </select>
+                      <input aria-label="Rating score (0-10)" type="number" min="0" max="10" className="rounded border p-2 text-xs" placeholder="Score 0–10" value={ratingForm.score} onChange={(e) => setRatingForm({ ...ratingForm, score: e.target.value })} />
+                      <input aria-label="Rating feedback" className="rounded border p-2 text-xs" placeholder="Feedback (optional)" value={ratingForm.feedback} onChange={(e) => setRatingForm({ ...ratingForm, feedback: e.target.value })} />
+                    </div>
+                    <button type="button" className="mt-2 rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={submitRating}>
+                      Submit rating
+                    </button>
+                    <p className="mt-2 text-xs text-slate-600">{data.ratings.length} rating(s) in the selected cycle.</p>
+                  </div>
+                ) : (
+                  <EmptyState message="No appraisal cycles yet. Create one above (it will be Active) to start submitting ratings." />
+                )}
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-semibold text-slate-700">New OKR</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <select aria-label="OKR employee" className="rounded border p-2 text-xs" value={okrForm.employeeId} onChange={(e) => setOkrForm({ ...okrForm, employeeId: e.target.value })}>
+                      <option value="">Employee…</option>
+                      {data.employees.map((e) => <option key={e._id} value={e._id}>{e.userId?.name || e.employeeCode}</option>)}
+                    </select>
+                    <input aria-label="OKR title" className="rounded border p-2 text-xs" placeholder="Objective title" value={okrForm.title} onChange={(e) => setOkrForm({ ...okrForm, title: e.target.value })} />
+                    <input aria-label="OKR quarter" className="rounded border p-2 text-xs" placeholder="Quarter (e.g. Q1 FY26)" value={okrForm.quarter} onChange={(e) => setOkrForm({ ...okrForm, quarter: e.target.value })} />
+                  </div>
+                  <button type="button" className="mt-2 rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={createOkr}>
+                    Create OKR
+                  </button>
+                  <p className="mt-2 text-xs text-slate-600">{data.okrs.length} OKR(s) defined.</p>
+                </div>
+              </div>
             </SectionBlock>
           </div>
         </div>

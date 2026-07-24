@@ -40,6 +40,13 @@ export default function HRDashboard() {
   const [shifts, setShifts] = useState([]);
   const [policy, setPolicy] = useState(null);
   const [attendance, setAttendance] = useState([]);
+  // Attendance had no marking UI: POST /attendance/bulk and GET
+  // /attendance/:employeeId were API-only, so the "Mark Attendance" anchor and
+  // the daily summary had no way to actually record anything.
+  const [attendanceDate, setAttendanceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [attendanceMarks, setAttendanceMarks] = useState({}); // { employeeId: status }
+  const [historyEmpId, setHistoryEmpId] = useState("");
+  const [attendanceHistory, setAttendanceHistory] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [pipeline, setPipeline] = useState([]);
   const [interviews, setInterviews] = useState([]);
@@ -224,6 +231,43 @@ export default function HRDashboard() {
       setFeedback({ message: "Reimbursement created.", type: "success" });
     } catch (e) {
       setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
+    }
+  };
+
+  const ATTENDANCE_STATUSES = ["Present", "Absent", "WFH", "Leave"];
+
+  const saveBulkAttendance = async () => {
+    const entries = Object.entries(attendanceMarks)
+      .filter(([, status]) => status)
+      .map(([employeeId, status]) => ({ employeeId, status }));
+    if (!entries.length) {
+      setFeedback({ message: "Set a status for at least one employee.", type: "error" });
+      return;
+    }
+    try {
+      await apiRequest("/attendance/bulk", {
+        method: "POST",
+        body: JSON.stringify({ date: attendanceDate, entries })
+      });
+      setFeedback({ message: `Attendance recorded for ${entries.length} employee(s) on ${attendanceDate}.`, type: "success" });
+      if (historyEmpId) await loadEmployeeAttendance(historyEmpId);
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not save attendance.", type: "error" });
+    }
+  };
+
+  const loadEmployeeAttendance = async (employeeId) => {
+    setHistoryEmpId(employeeId);
+    if (!employeeId) {
+      setAttendanceHistory([]);
+      return;
+    }
+    try {
+      const res = await apiRequest(`/attendance/${employeeId}`);
+      setAttendanceHistory(res.data || res || []);
+    } catch (e) {
+      setAttendanceHistory([]);
+      setFeedback({ message: e.message || "Could not load attendance history.", type: "error" });
     }
   };
 
@@ -831,24 +875,63 @@ export default function HRDashboard() {
           </div>
 
           <div id="attendance" className="min-w-0">
-            <SectionBlock title="Attendance summary">
-              {todayAttendance.length ? (
-                <div className="space-y-3">
-                  {todayAttendance.slice(0, 5).map((row) => (
-                    <div key={row._id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-                      <p className="text-sm font-medium text-slate-900">{row.employeeId?.userId?.name || row.employeeId || "Attendance record"}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {row.status || "Marked"} · {row.date ? new Date(row.date).toLocaleDateString() : "Today"}
-                      </p>
-                    </div>
-                  ))}
+            <SectionBlock title="Mark attendance">
+              <div className="mb-3 flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="att-date" className="mb-1 block text-xs font-medium text-slate-700">Date</label>
+                  <input
+                    id="att-date"
+                    type="date"
+                    className="rounded border p-2 text-xs"
+                    value={attendanceDate}
+                    onChange={(e) => setAttendanceDate(e.target.value)}
+                  />
                 </div>
-              ) : (
-                <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">
-                  No attendance records for today yet. Mark attendance to start the daily summary.
-                </p>
-              )}
+                <button type="button" className="rounded bg-slate-900 px-3 py-2 text-xs font-semibold text-white" onClick={saveBulkAttendance}>
+                  Save attendance
+                </button>
+              </div>
+              <div className="max-h-72 space-y-1 overflow-auto">
+                {employees.length ? employees.map((emp) => (
+                  <div key={emp._id} className="flex items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50/70 px-2 py-1">
+                    <span className="min-w-0 truncate text-xs text-slate-800">{emp.userId?.name || emp.employeeCode}</span>
+                    <select
+                      aria-label={`Attendance status for ${emp.userId?.name || emp.employeeCode}`}
+                      className="rounded border p-1 text-[11px]"
+                      value={attendanceMarks[emp._id] || ""}
+                      onChange={(e) => setAttendanceMarks({ ...attendanceMarks, [emp._id]: e.target.value })}
+                    >
+                      <option value="">—</option>
+                      {ATTENDANCE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+                )) : <p className="text-xs text-slate-500">No employees to mark.</p>}
+              </div>
             </SectionBlock>
+
+            <div className="mt-6">
+              <SectionBlock title="Attendance history">
+                <select
+                  aria-label="Employee attendance history"
+                  className="w-full rounded border p-2 text-xs"
+                  value={historyEmpId}
+                  onChange={(e) => loadEmployeeAttendance(e.target.value)}
+                >
+                  <option value="">Choose an employee…</option>
+                  {employees.map((emp) => <option key={emp._id} value={emp._id}>{emp.userId?.name || emp.employeeCode}</option>)}
+                </select>
+                <ul className="mt-3 space-y-1">
+                  {historyEmpId && attendanceHistory.length ? attendanceHistory.map((row) => (
+                    <li key={row._id} className="flex justify-between rounded border border-slate-100 bg-slate-50/70 px-2 py-1 text-xs text-slate-700">
+                      <span>{row.date ? new Date(row.date).toLocaleDateString() : "—"}</span>
+                      <span className="font-medium">{row.status || "—"}</span>
+                    </li>
+                  )) : (
+                    <li className="text-xs text-slate-500">{historyEmpId ? "No records for this employee." : "Select an employee to view their attendance."}</li>
+                  )}
+                </ul>
+              </SectionBlock>
+            </div>
           </div>
         </div>
 

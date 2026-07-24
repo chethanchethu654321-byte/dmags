@@ -14,6 +14,11 @@ export default function ApprovalsPage() {
   const [user, setUser] = useState(null);
   const [pending, setPending] = useState([]);
   const [chains, setChains] = useState([]);
+  // The full request history (GET /approvals) had no UI — only the per-user
+  // pending queue was shown, so there was no way to see the status of every
+  // approval request across the workspace.
+  const [history, setHistory] = useState([]);
+  const [historyStatus, setHistoryStatus] = useState("");
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
   const [comment, setComment] = useState({});
   const [chainForm, setChainForm] = useState({ entityType: "leave", steps: [{ order: 1, approverRole: "HR" }] });
@@ -21,12 +26,15 @@ export default function ApprovalsPage() {
   const isAdmin = user?.role === "Admin";
 
   const load = async () => {
-    const [p, c] = await Promise.all([
+    const query = historyStatus ? `?status=${historyStatus}` : "";
+    const [p, c, h] = await Promise.all([
       apiRequest("/approvals/pending").catch(() => ({ data: [] })),
-      isAdmin ? apiRequest("/approvals/chains").catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
+      isAdmin ? apiRequest("/approvals/chains").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+      apiRequest(`/approvals${query}`).catch(() => ({ data: [] }))
     ]);
     setPending(p.data || []);
     setChains(c.data || []);
+    setHistory(h.data || []);
   };
 
   useEffect(() => {
@@ -35,7 +43,7 @@ export default function ApprovalsPage() {
   useEffect(() => {
     if (user) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user, historyStatus]);
 
   const act = async (id, decision) => {
     setFeedback({ message: "", type: "info" });
@@ -108,6 +116,48 @@ export default function ApprovalsPage() {
             </ul>
           ) : (
             <p className="text-xs text-slate-500">Nothing awaiting your approval.</p>
+          )}
+        </SectionBlock>
+
+        <SectionBlock
+          title="All approval requests"
+          rightSlot={
+            <select
+              aria-label="Filter approval history by status"
+              className="rounded border p-1 text-xs"
+              value={historyStatus}
+              onChange={(e) => setHistoryStatus(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {["Pending", "Approved", "Rejected"].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          }
+        >
+          {history.length ? (
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Step</th>
+                    <th className="px-3 py-2">Requested</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((r) => (
+                    <tr key={r._id} className="border-t border-slate-100">
+                      <td className="px-3 py-2 capitalize">{r.entityType}</td>
+                      <td className="px-3 py-2">{r.status}</td>
+                      <td className="px-3 py-2">{r.status === "Pending" ? `${r.currentStep} / ${r.steps?.length || "?"}` : "—"}</td>
+                      <td className="px-3 py-2">{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No approval requests{historyStatus ? ` with status ${historyStatus}` : ""}.</p>
           )}
         </SectionBlock>
 

@@ -16,6 +16,10 @@ export default function PeoplePage() {
   const [exitForm, setExitForm] = useState({ exitType: "Resignation", exitReason: "" });
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
   const [includeExited, setIncludeExited] = useState(false);
+  // Org chart: assigning a manager (PATCH /employees/:id/manager) and viewing
+  // direct reports (GET /employees/:id/reports) previously had no UI.
+  const [reports, setReports] = useState([]);
+  const [managerChoice, setManagerChoice] = useState("");
 
   const loadEmployees = async (withExited) => {
     const res = await apiRequest(`/employees?limit=100${withExited ? "&includeExited=true" : ""}`).catch(() => ({ data: [] }));
@@ -29,8 +33,30 @@ export default function PeoplePage() {
 
   const openEmployee = async (emp) => {
     setSelected(emp);
-    const res = await apiRequest(`/onboarding/tasks?employeeId=${emp._id}`).catch(() => ({ data: [] }));
-    setTasks(res.data || []);
+    setManagerChoice(emp.managerId ? String(emp.managerId) : "");
+    const [taskRes, reportRes] = await Promise.all([
+      apiRequest(`/onboarding/tasks?employeeId=${emp._id}`).catch(() => ({ data: [] })),
+      apiRequest(`/employees/${emp._id}/reports`).catch(() => ({ data: [] }))
+    ]);
+    setTasks(taskRes.data || []);
+    setReports(reportRes.data || []);
+  };
+
+  const assignManager = async () => {
+    if (!selected) return;
+    try {
+      await apiRequest(`/employees/${selected._id}/manager`, {
+        method: "PATCH",
+        body: JSON.stringify({ managerId: managerChoice || null })
+      });
+      await loadEmployees(includeExited);
+      // reflect the change on the selected record and refresh its reports
+      const updated = { ...selected, managerId: managerChoice || null };
+      setSelected(updated);
+      setFeedback({ message: managerChoice ? "Manager assigned." : "Manager cleared.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not update the reporting manager.", type: "error" });
+    }
   };
 
   const addTask = async () => {
@@ -159,6 +185,44 @@ export default function PeoplePage() {
                       </li>
                     ))}
                     {!tasks.length ? <li className="text-xs text-slate-500">No onboarding tasks yet.</li> : null}
+                  </ul>
+                </SectionBlock>
+
+                <SectionBlock title="Reporting & team">
+                  <label htmlFor="people-manager" className="mb-1 block text-xs font-medium text-slate-700">Reports to</label>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      id="people-manager"
+                      className="min-w-0 flex-1 rounded border p-2 text-xs"
+                      value={managerChoice}
+                      onChange={(e) => setManagerChoice(e.target.value)}
+                    >
+                      <option value="">No manager</option>
+                      {employees
+                        .filter((e) => e._id !== selected._id)
+                        .map((e) => (
+                          <option key={e._id} value={e._id}>
+                            {e.userId?.name || e.employeeCode}
+                          </option>
+                        ))}
+                    </select>
+                    <button className="rounded bg-slate-900 px-3 py-2 text-xs text-white" onClick={assignManager}>
+                      Save manager
+                    </button>
+                  </div>
+
+                  <p className="mt-4 text-xs font-medium text-slate-700">Direct reports ({reports.length})</p>
+                  <ul className="mt-1 space-y-1">
+                    {reports.length ? (
+                      reports.map((r) => (
+                        <li key={r._id} className="rounded border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs text-slate-800">
+                          {r.userId?.name || r.employeeCode}
+                          {r.designation ? <span className="text-slate-500"> · {r.designation}</span> : null}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-xs text-slate-500">No direct reports.</li>
+                    )}
                   </ul>
                 </SectionBlock>
 

@@ -112,6 +112,19 @@ export default function DashboardShell({
   // GET /notifications/unread-count powered nothing in the UI; the header now
   // shows a live unread badge from it, refreshed on navigation and on a poll.
   const [unreadCount, setUnreadCount] = useState(0);
+  // POST /auth/resend-verification had no trigger; unverified users now get a
+  // banner with a resend button.
+  const [verifyNotice, setVerifyNotice] = useState("");
+
+  const resendVerification = async () => {
+    setVerifyNotice("");
+    try {
+      const res = await apiRequest("/auth/resend-verification", { method: "POST", body: JSON.stringify({}) });
+      setVerifyNotice(res?.message || "Verification email sent.");
+    } catch (e) {
+      setVerifyNotice(e.message || "Could not send the verification email.");
+    }
+  };
 
   const logout = () => {
     clearSession();
@@ -341,6 +354,19 @@ export default function DashboardShell({
 
             <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
               <div className="mx-auto max-w-7xl space-y-6">
+                {user && user.emailVerified === false ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3" role="status">
+                    <p className="text-sm text-amber-900">
+                      Your email isn&rsquo;t verified yet. Some sensitive actions may be restricted until you confirm it.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      {verifyNotice ? <span className="text-xs text-amber-800">{verifyNotice}</span> : null}
+                      <button type="button" onClick={resendVerification} className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white">
+                        Resend verification email
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="space-y-3">
                   {breadcrumbs.length ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">

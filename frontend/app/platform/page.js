@@ -19,6 +19,9 @@ export default function PlatformPage() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [authError, setAuthError] = useState("");
+  // The single-tenant detail endpoint (GET /platform/tenants/:id) had no UI —
+  // the console showed a list and actions but no drill-down.
+  const [detail, setDetail] = useState(null);
   const limit = 25;
 
   const call = useCallback(
@@ -76,6 +79,19 @@ export default function PlatformPage() {
       setKeyInput("");
     } catch (err) {
       setAuthError(err.message);
+    }
+  };
+
+  const viewDetail = async (tenant) => {
+    setBusyId(tenant._id);
+    setError("");
+    try {
+      const data = await call(`/platform/tenants/${tenant._id}`);
+      setDetail(data);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -225,6 +241,14 @@ export default function PlatformPage() {
                       <button
                         type="button"
                         disabled={busyId === t._id}
+                        onClick={() => viewDetail(t)}
+                        className="rounded-md border border-slate-700 px-2 py-1 text-xs font-semibold text-slate-300 hover:border-indigo-500 hover:text-white"
+                      >
+                        Details
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === t._id}
                         onClick={() => extendTrial(t)}
                         className="rounded-md border border-slate-700 px-2 py-1 text-xs font-semibold text-slate-300 hover:border-indigo-500 hover:text-white"
                       >
@@ -256,6 +280,30 @@ export default function PlatformPage() {
             </tbody>
           </table>
         </div>
+
+        {detail ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Tenant details">
+            <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-6 text-slate-200">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2 className="text-lg font-bold text-white">{detail.company?.name}</h2>
+                  <p className="font-mono text-xs text-slate-500">{detail.company?.slug}</p>
+                </div>
+                <button type="button" onClick={() => setDetail(null)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:text-white">
+                  Close
+                </button>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div><dt className="text-xs text-slate-500">Billing email</dt><dd>{detail.company?.billingEmail || "—"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Status</dt><dd>{detail.company?.isActive === false ? "Suspended" : "Active"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Plan</dt><dd className="capitalize">{detail.subscription?.planSlug || "—"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Subscription</dt><dd>{detail.subscription?.status || "—"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Trial ends</dt><dd>{detail.subscription?.trialEndsAt ? new Date(detail.subscription.trialEndsAt).toLocaleDateString() : "—"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Created</dt><dd>{detail.company?.createdAt ? new Date(detail.company.createdAt).toLocaleDateString() : "—"}</dd></div>
+              </dl>
+            </div>
+          </div>
+        ) : null}
 
         <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
           <button

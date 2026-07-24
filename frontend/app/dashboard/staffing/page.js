@@ -350,7 +350,7 @@ export default function StaffingPage() {
                               </button>
                             ) : null}
                             {t.status === "Approved" ? (
-                              <button type="button" className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white" onClick={() => generateInvoice(t._id)}>
+                              <button type="button" className="rounded bg-emerald-700 px-2 py-1 text-[11px] font-semibold text-white" onClick={() => generateInvoice(t._id)}>
                                 Generate invoice
                               </button>
                             ) : null}

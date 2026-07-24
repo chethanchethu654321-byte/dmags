@@ -760,7 +760,7 @@ export default function RecruiterDashboard() {
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"
-                        className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                        className="rounded bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white"
                         onClick={() => { const p = pendingJobDelete; setPendingJobDelete(null); removeJob(p.job, true); }}
                       >
                         Delete anyway
