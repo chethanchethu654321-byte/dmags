@@ -24,7 +24,7 @@ Two layers:
 1. **A deterministic scalability test** (`backend/tests/phase5-performance.test.js`, **5 tests**) that inserts **5,000 employees** in one tenant (plus a second tenant) directly — bypassing HTTP plan caps — and then *measures* the hot paths, including a `.explain()` assertion that they run as **index scans**. This is the definitive, CI-repeatable proof that cost is independent of data volume.
 2. **A code-level audit** of every scalability determinant: index coverage, N+1 loops, unbounded queries, bulk-operation shape, export streaming, dashboard query cost, and bundle sizes.
 
-Absolute latencies below come from an **in-memory Mongo** harness (optimistic on raw I/O vs. production Atlas), so they are used to prove *algorithmic* scaling — `docsExamined`, plan shape, bounded result sets — not to model production wall-clock.
+Absolute latencies below come from an **in-memory Mongo** harness (optimistic on raw I/O vs. production Atlas), so they are used to prove *algorithmic* scaling — `docsExamined`, plan shape, bounded result sets — not to model production wall-clock. The test accordingly **asserts only those deterministic properties**; wall-clock numbers are logged for observability but not gated, since CI-runner variance would otherwise flake the build on a metric that doesn't reflect production.
 
 ---
 
