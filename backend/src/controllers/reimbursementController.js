@@ -63,6 +63,9 @@ const listReimbursements = async (req, res) => {
     return res.status(403).json({ message: "Forbidden" });
   }
 
+  // Optional status filter so dashboards can count pending reimbursements exactly.
+  if (req.query.status) filter.status = String(req.query.status);
+
   const { page, limit, skip } = parseListPagination(req.query);
   const [data, total] = await Promise.all([
     Reimbursement.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),

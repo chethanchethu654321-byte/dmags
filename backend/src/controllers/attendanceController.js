@@ -72,19 +72,34 @@ const bulkMarkAttendance = async (req, res) => {
   const ownedSet = new Set(owned.map((e) => String(e._id)));
 
   const result = { marked: 0, skipped: 0, errors: [] };
+  // One bulkWrite instead of a findOneAndUpdate per employee: bulk marking a whole
+  // company (hundreds of rows daily) is now a single round-trip, not N sequential
+  // ones (PERF-P5-001). The {companyId, employeeId, date} unique index backs the
+  // upsert identity.
+  const ops = [];
   for (const entry of entries) {
     if (!ownedSet.has(String(entry.employeeId))) {
       result.skipped += 1;
       result.errors.push({ employeeId: entry.employeeId, reason: "Not in tenant" });
       continue;
     }
-    await Attendance.findOneAndUpdate(
-      { companyId: req.user.companyId, employeeId: entry.employeeId, date: normalizedDate },
-      { status: entry.status || "Present", checkIn: entry.checkIn, checkOut: entry.checkOut, date: normalizedDate },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
-    result.marked += 1;
+    ops.push({
+      updateOne: {
+        filter: { companyId: req.user.companyId, employeeId: entry.employeeId, date: normalizedDate },
+        update: {
+          $set: {
+            status: entry.status || "Present",
+            checkIn: entry.checkIn,
+            checkOut: entry.checkOut,
+            date: normalizedDate
+          }
+        },
+        upsert: true
+      }
+    });
   }
+  if (ops.length) await Attendance.bulkWrite(ops, { ordered: false });
+  result.marked = ops.length;
   return res.json(result);
 };
 

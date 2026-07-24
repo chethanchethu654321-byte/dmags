@@ -141,13 +141,15 @@ const listLeaves = async (req, res) => {
   } else if (req.user.role !== "Admin" && req.user.role !== "HR") {
     return res.status(403).json({ message: "Forbidden" });
   }
+  // Optional status filter (string-coerced) lets dashboards count e.g. pending
+  // leaves accurately instead of filtering one page; `total` is the real count.
+  if (req.query.status) filter.status = String(req.query.status);
 
-  const leaves = await Leave.find(filter)
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limit)
-    .lean();
-  return res.json({ page, limit, data: leaves });
+  const [leaves, total] = await Promise.all([
+    Leave.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Leave.countDocuments(filter)
+  ]);
+  return res.json({ page, limit, total, data: leaves });
 };
 
 module.exports = {

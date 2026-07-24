@@ -411,13 +411,11 @@ const listEmployees = async (req, res) => {
     baseFilter.status = { $ne: "Exited" };
   }
 
-  const employees = await Employee.find(baseFilter)
-    .populate("userId", "name email role")
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limit)
-    .lean();
-  return res.json({ page, limit, data: employees });
+  const [employees, total] = await Promise.all([
+    Employee.find(baseFilter).populate("userId", "name email role").sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Employee.countDocuments(baseFilter)
+  ]);
+  return res.json({ page, limit, total, data: employees });
 };
 
 const offboardEmployee = async (req, res) => {

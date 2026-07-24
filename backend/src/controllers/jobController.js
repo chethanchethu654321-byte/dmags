@@ -12,13 +12,14 @@ const listJobs = async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
   const skip = (page - 1) * limit;
 
-  const jobs = await Job.find({ companyId: req.user.companyId })
-    .populate("assignedTo", "name role")
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limit)
-    .lean();
-  return res.json({ page, limit, data: jobs });
+  const filter = { companyId: req.user.companyId };
+  // `total` lets dashboards show the real count instead of the size of one page
+  // (PERF-P5-003: large-tenant stat cards were capped at the page limit).
+  const [jobs, total] = await Promise.all([
+    Job.find(filter).populate("assignedTo", "name role").sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Job.countDocuments(filter)
+  ]);
+  return res.json({ page, limit, total, data: jobs });
 };
 
 const updateJob = async (req, res) => {

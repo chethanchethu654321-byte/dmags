@@ -76,7 +76,7 @@ export default function AdminDashboard() {
   const reload = useCallback(async (cycleIdForRatings) => {
     try {
       const [
-        employees, jobs, pipeline, leaves, reimbursements, payroll, interviews, cycles, okrs, billing
+        employees, jobs, pipeline, leaves, reimbursements, payroll, interviews, cycles, okrs, billing, pendingLeaveRes, pendingReimbRes
       ] = await Promise.all([
         apiRequest("/employees").catch(() => ({ data: [] })),
         apiRequest("/jobs").catch(() => ({ data: [] })),
@@ -87,7 +87,9 @@ export default function AdminDashboard() {
         apiRequest("/interviews").catch(() => ({ data: [] })),
         apiRequest("/performance/cycles").catch(() => ({ data: [] })),
         apiRequest("/performance/okrs").catch(() => ({ data: [] })),
-        apiRequest("/billing/state").catch(() => null)
+        apiRequest("/billing/state").catch(() => null),
+        apiRequest("/leaves?status=Pending&limit=1").catch(() => ({ total: 0 })),
+        apiRequest("/reimbursements?status=Pending&limit=1").catch(() => ({ total: 0 }))
       ]);
 
       const cycleRows = asApiList(cycles);
@@ -99,6 +101,10 @@ export default function AdminDashboard() {
         loading: false,
         error: "",
         employees: employees?.data || [],
+        employeeTotal: employees?.total ?? (employees?.data?.length || 0),
+        jobTotal: jobs?.total ?? (jobs?.data?.length || 0),
+        pendingLeaveCount: pendingLeaveRes?.total ?? 0,
+        pendingReimbCount: pendingReimbRes?.total ?? 0,
         jobs: jobs?.data || [],
         pipeline: Array.isArray(pipeline) ? pipeline : [],
         leaves: leaves?.data || [],
@@ -199,11 +205,11 @@ export default function AdminDashboard() {
   const planSlug = data.billing?.company?.planSlug || company?.planSlug || "Trial";
 
   const kpis = [
-    { title: "Total employees", value: data.loading ? "…" : data.employees.length, subtitle: "Active people records" },
-    { title: "Active jobs", value: data.loading ? "…" : data.jobs.length, subtitle: "Open hiring requirements" },
+    { title: "Total employees", value: data.loading ? "…" : data.employeeTotal ?? 0, subtitle: "Active people records" },
+    { title: "Active jobs", value: data.loading ? "…" : data.jobTotal ?? 0, subtitle: "Open hiring requirements" },
     { title: "Candidates in pipeline", value: data.loading ? "…" : pipelineTotal, subtitle: "Across all stages" },
-    { title: "Pending leaves", value: data.loading ? "…" : pendingLeaves.length, subtitle: "Needs approval review" },
-    { title: "Pending reimbursements", value: data.loading ? "…" : pendingReimbursements.length, subtitle: "Awaiting finance action" },
+    { title: "Pending leaves", value: data.loading ? "…" : data.pendingLeaveCount ?? 0, subtitle: "Needs approval review" },
+    { title: "Pending reimbursements", value: data.loading ? "…" : data.pendingReimbCount ?? 0, subtitle: "Awaiting finance action" },
     { title: "Payroll this month", value: data.loading ? "…" : payrollThisMonth.length ? "Generated" : "Pending", subtitle: currentMonth },
     { title: "Subscription", value: data.loading ? "…" : subscriptionStatus, subtitle: `Plan: ${planSlug}` },
     { title: "Performance cycles", value: data.loading ? "…" : data.cycles.length, subtitle: `${data.okrs.length} OKRs, ${data.ratings.length} ratings` }

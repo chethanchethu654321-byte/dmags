@@ -101,10 +101,15 @@ const bulkUploadCandidates = async (req, res) => {
   if (!rows.length) return res.status(400).json({ message: "candidates array is required" });
 
   const result = { created: 0, skipped: 0, errors: [] };
+  // Resolve every referenced job in ONE tenant-scoped query instead of a
+  // Job.findOne per row (rows usually share a handful of jobs) — PERF-P5-002.
+  const jobIds = [...new Set(rows.map((r) => String(r.jobId || "")).filter(Boolean))];
+  const ownedJobs = await Job.find({ _id: { $in: jobIds }, companyId: req.user.companyId }).select("_id").lean();
+  const ownedJobSet = new Set(ownedJobs.map((j) => String(j._id)));
+
   for (const row of rows) {
     try {
-      const job = await Job.findOne({ _id: row.jobId, companyId: req.user.companyId }).lean();
-      if (!job) {
+      if (!row.jobId || !ownedJobSet.has(String(row.jobId))) {
         result.skipped += 1;
         result.errors.push({ row, reason: "Job not found in tenant" });
         continue;
