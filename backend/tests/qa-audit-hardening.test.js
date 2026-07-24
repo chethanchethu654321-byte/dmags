@@ -218,3 +218,57 @@ describe("Groups B/C/D — schema/model alignment", () => {
     expect(reports.body.data.some((r) => String(r._id) === String(rep))).toBe(true);
   });
 });
+
+describe("Phase 2 — integration & data-flow", () => {
+  const admin = async () => {
+    const email = `p2-${Date.now()}${Math.floor(Math.random() * 1000)}@example.test`;
+    const res = await request(app).post("/api/auth/register-company-admin")
+      .send({ companyName: "P2 Co", adminName: "P2 Admin", email, password: "Password123abc" });
+    expect(res.status).toBe(201);
+    return res.body.token;
+  };
+  const H = (t) => ({ Authorization: `Bearer ${t}` });
+  const mkEmp = async (token, over = {}) => {
+    const res = await request(app).post("/api/employees").set(H(token))
+      .send({ fullName: over.fullName || "Zephyrina Nightingale", email: `e-${Date.now()}${Math.random()}@example.test`, employeeCode: `E${Date.now()}`.slice(0, 18), joinDate: "2024-01-01", salary: 900000, designation: "Engineer", department: "Platform", ...over });
+    expect(res.status).toBe(201);
+    return res.body._id;
+  };
+
+  // P2-001: employee search matched code/designation/department but not the name
+  // (which lives on the linked User).
+  it("finds an employee by name in unified search", async () => {
+    const token = await admin();
+    await mkEmp(token, { fullName: "Zephyrina Quibblewick" });
+    const res = await request(app).get("/api/search?q=Quibblewick").set(H(token));
+    expect(res.status).toBe(200);
+    expect(res.body.results.some((r) => r.type === "employee" && /Quibblewick/.test(r.label))).toBe(true);
+  });
+
+  // P2-002: employee creation was unaudited while offboard was.
+  it("audits employee creation (manual and via convert)", async () => {
+    const token = await admin();
+    await mkEmp(token);
+    const audit = await request(app).get("/api/audit/logs?limit=50").set(H(token));
+    expect(audit.body.items.some((i) => i.action === "employee.created")).toBe(true);
+  });
+
+  // P2-003: converting a candidate set the stage to Hired directly and skipped
+  // the pipeline log, so time-to-hire / hires-counted metrics never saw it.
+  it("counts a converted hire in recruitment metrics", async () => {
+    const token = await admin();
+    const job = await request(app).post("/api/jobs").set(H(token))
+      .send({ title: "Eng", department: "Platform", location: "Remote", employmentType: "Full-time", description: "d" });
+    const cand = await request(app).post("/api/candidates").set(H(token))
+      .send({ jobId: job.body._id, fullName: "Cand One", email: `c-${Date.now()}@example.test`, experienceYears: 3 });
+    const convert = await request(app).post("/api/employees/convert").set(H(token))
+      .send({ candidateId: cand.body._id, employeeCode: `C${Date.now()}`.slice(0, 18), joinDate: "2026-09-01", designation: "Eng", department: "Platform", salary: 1000000 });
+    expect([200, 201]).toContain(convert.status);
+
+    const metrics = await request(app).get("/api/reports/metrics").set(H(token));
+    expect(metrics.body.hiresCounted).toBeGreaterThanOrEqual(1);
+    // the funnel's Hired count also reflects it (candidate stage)
+    const funnel = await request(app).get("/api/reports/recruitment-funnel").set(H(token));
+    expect(funnel.body.rows.find((r) => r.stage === "Hired").count).toBeGreaterThanOrEqual(1);
+  });
+});

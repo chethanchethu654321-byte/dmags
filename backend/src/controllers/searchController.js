@@ -1,6 +1,7 @@
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const Employee = require("../models/Employee");
+const User = require("../models/User");
 
 /**
  * Unified tenant-scoped search across candidates, jobs, and employees
@@ -59,8 +60,16 @@ const unifiedSearch = async (req, res) => {
   }
 
   if (canHr) {
+    // An employee's name lives on the linked User, so a name search has to
+    // resolve matching userIds first — Mongoose can't $or over a populated
+    // field. Without this, searching an employee by name returned nothing (P2-001).
+    const nameUserIds = await User.find({ companyId, name: rx }).select("_id").limit(perType * 3).lean();
+    const userIdSet = nameUserIds.map((u) => u._id);
     tasks.push(
-      Employee.find({ companyId, $or: [{ employeeCode: rx }, { designation: rx }, { department: rx }] })
+      Employee.find({
+        companyId,
+        $or: [{ employeeCode: rx }, { designation: rx }, { department: rx }, ...(userIdSet.length ? [{ userId: { $in: userIdSet } }] : [])]
+      })
         .select("employeeCode designation department userId")
         .populate("userId", "name email")
         .limit(perType)
