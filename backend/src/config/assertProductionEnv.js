@@ -30,6 +30,26 @@ function assertProductionEnv() {
     errors.push("MONGO_URI must be set for database connection.");
   }
 
+  // Non-fatal readiness warnings: the app boots without these, but an operator
+  // should see at startup that a production capability is degraded (OPS-P7-002).
+  const warnings = [];
+  if (!(process.env.SMTP_HOST || "").trim()) {
+    warnings.push("SMTP_HOST is not set — transactional email (verification, password reset, notifications) will fail.");
+  }
+  if (!(process.env.REDIS_URL || "").trim()) {
+    warnings.push("REDIS_URL is not set — rate-limit counters are per-instance; limits will NOT hold across horizontally-scaled replicas.");
+  }
+  if (!(process.env.SENTRY_DSN || "").trim()) {
+    warnings.push("SENTRY_DSN is not set — no error tracking/alerting.");
+  }
+  if (Number(process.env.TRUST_PROXY_HOPS || 0) === 0) {
+    warnings.push("TRUST_PROXY_HOPS is 0 — behind a proxy/load balancer, req.ip and per-IP rate limiting will be wrong. Set it to the number of trusted proxy hops (Render/Vercel: 1).");
+  }
+  for (const w of warnings) {
+    // eslint-disable-next-line no-console
+    console.warn(`[startup warning] ${w}`);
+  }
+
   if (errors.length) {
     const message = ["Production configuration error(s):", ...errors.map((e) => `  - ${e}`)].join("\n");
     throw new Error(message);
