@@ -10,6 +10,7 @@ import FeedbackBanner from "@/components/FeedbackBanner";
 import DashboardAnalytics from "@/components/DashboardAnalytics";
 import InfoCard from "@/components/InfoCard";
 import ValidatedInput from "@/components/ValidatedInput";
+import EmployeeSelect from "@/components/EmployeeSelect";
 import ActionListSection from "@/components/ActionListSection";
 
 const EMPLOYMENT_TYPES = ["Permanent", "Contract", "C2H", "Intern", "Consultant"];
@@ -61,7 +62,11 @@ export default function HRDashboard() {
   });
   const [holidayForm, setHolidayForm] = useState({ name: "", date: "", type: "Company", description: "" });
   const [shiftForm, setShiftForm] = useState({ employeeId: "", shiftDate: "", startTime: "09:00", endTime: "18:00", shiftType: "General" });
-  const [policyDraft, setPolicyDraft] = useState(JSON.stringify({}, null, 2));
+  const [policyForm, setPolicyForm] = useState({
+    leavePolicy: { annual: 12, sick: 8, casual: 6 },
+    attendancePolicy: { checkInGraceMinutes: 15, minWorkHours: 8 },
+    reimbursementPolicy: { monthlyLimit: 10000, requiresReceiptAbove: 1000 }
+  });
   const [employees, setEmployees] = useState([]);
   const [offers, setOffers] = useState([]);
   const [manualTab, setManualTab] = useState("single");
@@ -197,7 +202,11 @@ Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanen
     setHolidays(asApiList(hol));
     setShifts(asApiList(sh));
     setPolicy(pol || null);
-    setPolicyDraft(JSON.stringify(pol || {}, null, 2));
+    setPolicyForm({
+      leavePolicy: { annual: 12, sick: 8, casual: 6, ...(pol?.leavePolicy || {}) },
+      attendancePolicy: { checkInGraceMinutes: 15, minWorkHours: 8, ...(pol?.attendancePolicy || {}) },
+      reimbursementPolicy: { monthlyLimit: 10000, requiresReceiptAbove: 1000, ...(pol?.reimbursementPolicy || {}) }
+    });
     setEmployees(emp?.data || []);
     setAttendance(attendanceRows?.data || []);
     setJobs(jobsRows?.data || []);
@@ -487,14 +496,16 @@ Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanen
     }
   };
 
+  const setPolicyField = (group, key, value) =>
+    setPolicyForm((prev) => ({ ...prev, [group]: { ...prev[group], [key]: Number(value) || 0 } }));
+
   const savePolicy = async () => {
     try {
-      const parsed = JSON.parse(policyDraft);
-      await apiRequest("/policies", { method: "PUT", body: JSON.stringify(parsed) });
+      await apiRequest("/policies", { method: "PUT", body: JSON.stringify(policyForm) });
       await loadAll();
       setFeedback({ message: "Policy saved.", type: "success" });
-    } catch {
-      setFeedback({ message: "Invalid policy JSON.", type: "error" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not save policy.", type: "error" });
     }
   };
 
@@ -1035,7 +1046,7 @@ Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanen
             <ActionListSection
               formSlot={
                 <div className="grid gap-2 md:grid-cols-2">
-                  <ValidatedInput placeholder="Employee ID" value={reimbursementForm.employeeId} error={reimbursementErrors.employeeId} onChange={(e) => setReimbursementForm({ ...reimbursementForm, employeeId: e.target.value })} />
+                  <EmployeeSelect ariaLabel="Reimbursement employee" employees={employees} value={reimbursementForm.employeeId} error={reimbursementErrors.employeeId} onChange={(e) => setReimbursementForm({ ...reimbursementForm, employeeId: e.target.value })} />
                   <ValidatedInput placeholder="Title" value={reimbursementForm.title} error={reimbursementErrors.title} onChange={(e) => setReimbursementForm({ ...reimbursementForm, title: e.target.value })} />
                   <ValidatedInput placeholder="Amount" value={reimbursementForm.amount} error={reimbursementErrors.amount} onChange={(e) => setReimbursementForm({ ...reimbursementForm, amount: e.target.value })} />
                   <ValidatedInput type="date" aria-label="Expense date" value={reimbursementForm.expenseDate} error={reimbursementErrors.expenseDate} onChange={(e) => setReimbursementForm({ ...reimbursementForm, expenseDate: e.target.value })} />
@@ -1113,7 +1124,7 @@ Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanen
 
           <SectionBlock title="Shift Scheduling" rightSlot={<span id="shifts" className="text-xs text-slate-500">Date-based planning</span>}>
             <div className="grid gap-2 md:grid-cols-2">
-              <ValidatedInput placeholder="Employee ID" value={shiftForm.employeeId} error={shiftErrors.employeeId} onChange={(e) => setShiftForm({ ...shiftForm, employeeId: e.target.value })} />
+              <EmployeeSelect ariaLabel="Shift employee" employees={employees} value={shiftForm.employeeId} error={shiftErrors.employeeId} onChange={(e) => setShiftForm({ ...shiftForm, employeeId: e.target.value })} />
               <ValidatedInput type="date" aria-label="Shift date" value={shiftForm.shiftDate} error={shiftErrors.shiftDate} onChange={(e) => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} />
               <ValidatedInput type="time" aria-label="Shift start time" value={shiftForm.startTime} error={shiftErrors.startTime} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
               <ValidatedInput type="time" aria-label="Shift end time" value={shiftForm.endTime} error={shiftErrors.endTime} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
@@ -1125,12 +1136,43 @@ Priya Sharma,priya@company.com,EMP-101,2026-05-01,Analyst,Finance,55000,Permanen
           </SectionBlock>
 
           <SectionBlock title="HR Policy Configuration" rightSlot={<span className="text-xs text-slate-500">Workspace rules</span>}>
-            <textarea aria-label="Policy configuration JSON" className="h-48 w-full rounded bg-slate-50 p-3 text-xs text-slate-700" value={policyDraft} onChange={(e) => setPolicyDraft(e.target.value)} />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Leave (days / year)</p>
+                <label className="block text-[11px] text-slate-500">Annual
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.leavePolicy.annual} onChange={(e) => setPolicyField("leavePolicy", "annual", e.target.value)} />
+                </label>
+                <label className="block text-[11px] text-slate-500">Sick
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.leavePolicy.sick} onChange={(e) => setPolicyField("leavePolicy", "sick", e.target.value)} />
+                </label>
+                <label className="block text-[11px] text-slate-500">Casual
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.leavePolicy.casual} onChange={(e) => setPolicyField("leavePolicy", "casual", e.target.value)} />
+                </label>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Attendance</p>
+                <label className="block text-[11px] text-slate-500">Check-in grace (min)
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.attendancePolicy.checkInGraceMinutes} onChange={(e) => setPolicyField("attendancePolicy", "checkInGraceMinutes", e.target.value)} />
+                </label>
+                <label className="block text-[11px] text-slate-500">Min work hours
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.attendancePolicy.minWorkHours} onChange={(e) => setPolicyField("attendancePolicy", "minWorkHours", e.target.value)} />
+                </label>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Reimbursement (₹)</p>
+                <label className="block text-[11px] text-slate-500">Monthly limit
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.reimbursementPolicy.monthlyLimit} onChange={(e) => setPolicyField("reimbursementPolicy", "monthlyLimit", e.target.value)} />
+                </label>
+                <label className="block text-[11px] text-slate-500">Receipt required above
+                  <input type="number" min="0" disabled={!canManageHr} className="mt-1 w-full rounded border border-slate-300 p-2 text-xs disabled:opacity-60" value={policyForm.reimbursementPolicy.requiresReceiptAbove} onChange={(e) => setPolicyField("reimbursementPolicy", "requiresReceiptAbove", e.target.value)} />
+                </label>
+              </div>
+            </div>
             <div className="mt-2 flex gap-2">
               <button disabled={!canManageHr} className="rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40" onClick={savePolicy}>
                 Save Policy
               </button>
-              <button className="rounded border px-3 py-1 text-xs" onClick={() => setPolicyDraft(JSON.stringify(policy || {}, null, 2))}>
+              <button className="rounded border px-3 py-1 text-xs" onClick={() => setPolicyForm((prev) => ({ leavePolicy: { ...prev.leavePolicy, ...(policy?.leavePolicy || {}) }, attendancePolicy: { ...prev.attendancePolicy, ...(policy?.attendancePolicy || {}) }, reimbursementPolicy: { ...prev.reimbursementPolicy, ...(policy?.reimbursementPolicy || {}) } }))}>
                 Reset
               </button>
             </div>

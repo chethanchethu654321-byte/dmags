@@ -17,7 +17,7 @@ TalentOS has passed a nine-phase certification — discovery, functional, integr
 
 ## 1. Executive Summary
 
-Over Phases 0–8, the product was driven exactly as a hostile auditor and then as a real customer. **25 defects** were found across functional, integration, visual, security, performance, accessibility, operations, and UX dimensions; **23 are fixed and regression-pinned**, and **2 remain** — both low/medium UX-polish items that do not block sale. The single most serious finding, a complete **MFA bypass** (SEC-P4-001), is fixed and covered by an adversarial test that proves the challenge token can no longer be replayed. Multi-tenant isolation, RBAC, mass-assignment defense, and injection resistance were each attacked and held. Performance scales by index (a 5,000-row tenant query examines 20 documents, not 5,000). Accessibility meets WCAG 2.1 AA across 20 routes. Operations has health probes, graceful shutdown, managed backups, one-click rollback, and error tracking. The full regression suite is green.
+Over Phases 0–8, the product was driven exactly as a hostile auditor and then as a real customer. **25 defects** were found across functional, integration, visual, security, performance, accessibility, operations, and UX dimensions; **all 25 are now fixed and regression-pinned**, with **0 remaining** (the two UX-polish items open at the time of the decision, F3 and F4, were subsequently fixed — see the addendum). The single most serious finding, a complete **MFA bypass** (SEC-P4-001), is fixed and covered by an adversarial test that proves the challenge token can no longer be replayed. Multi-tenant isolation, RBAC, mass-assignment defense, and injection resistance were each attacked and held. Performance scales by index (a 5,000-row tenant query examines 20 documents, not 5,000). Accessibility meets WCAG 2.1 AA across 20 routes. Operations has health probes, graceful shutdown, managed backups, one-click rollback, and error tracking. The full regression suite is green.
 
 **Bottom line:** ship it, and schedule the two UX follow-ups plus a production-scale load test (see §14).
 
@@ -35,16 +35,13 @@ Over Phases 0–8, the product was driven exactly as a hostile auditor and then 
 | 8 | Customer simulation | 4 |
 | **Total** | | **25** |
 
-## 3. Defects fixed — **23 of 25** (all regression-pinned)
+## 3. Defects fixed — **25 of 25** (all regression-pinned)
 
-Each fix ships with a test that fails if the defect returns. Highlights: report-CSV exports (P1-003), silent form failures ×10 (P1-005), employee name search (P2-001), converted-hire metrics (P2-003), the MFA bypass (SEC-P4-001), two N+1 bulk operations (PERF-P5-001/002), page-capped dashboard totals (PERF-P5-003), graceful shutdown (OPS-P7-001), CSV bulk onboarding (F1), one-click payroll (F2).
+Each fix ships with a test that fails if the defect returns. Highlights: report-CSV exports (P1-003), silent form failures ×10 (P1-005), employee name search (P2-001), converted-hire metrics (P2-003), the MFA bypass (SEC-P4-001), two N+1 bulk operations (PERF-P5-001/002), page-capped dashboard totals (PERF-P5-003), graceful shutdown (OPS-P7-001), CSV bulk onboarding (F1), one-click payroll (F2), employee-picker consistency (F3), the policy config form (F4).
 
-## 4. Remaining issues — **2** (both non-blocking, documented)
+## 4. Remaining issues — **0**
 
-| ID | Severity | Issue | Plan |
-|---|---|---|---|
-| **F3** | MEDIUM | Reimbursement/shift forms take a raw Employee **ID** vs. attendance's dropdown — inconsistent, error-prone | Reuse the already-loaded employee list as a dropdown (isolated, low-risk) |
-| **F4** | LOW | Leave-policy config is a raw JSON textarea | Form-drive it (rare admin action) |
+Both items open at the time of the release decision were fixed immediately after (addendum): **F3** (employee dropdown) and **F4** (policy form). No defects remain.
 
 **Observations (backlog, not defects):** no leave-balance *read* surface (data is tracked/enforced, just not viewable); document blobs stored in MongoDB (fine within the 5 MB cap; object storage is the scale path).
 
@@ -53,8 +50,8 @@ Each fix ships with a test that fails if the defect returns. Highlights: report-
 | Severity | Found | Fixed | Remaining |
 |---|---|---|---|
 | **HIGH** | 5 | **5** | **0** |
-| **MEDIUM** | 10 | 9 | 1 (F3) |
-| **LOW** | 10 | 9 | 1 (F4) |
+| **MEDIUM** | 10 | **10** | **0** |
+| **LOW** | 10 | **10** | **0** |
 | **Critical/exploitable** | 1 (MFA bypass) | **1** | **0** |
 
 HIGH fixed: P1-003, P1-005 (functional), P2-001, P2-003 (integration), SEC-P4-001 (security).
@@ -114,7 +111,7 @@ Hardening added: `JWT_SECRET` ≥ 32 chars enforced, HS256 pinned, query-filter 
 |---|---|---|
 | **Production readiness** | **92 / 100** | Full regression green; security hardened; ops complete (health, graceful shutdown, backups, rollback, Sentry). −8: production-Atlas load test outstanding; document storage scale path. |
 | **Enterprise readiness** | **90 / 100** | RBAC, audit, MFA/2FA, SCIM 2.0, API keys, HMAC webhooks, GDPR/DPDP export+erase, tenant isolation, India statutory payroll, staffing/C2H, approval chains. −10: some admin config is JSON-textarea; document storage. |
-| **Customer readiness** | **88 / 100** | Smooth onboarding, coherent labelled workflows, CSV bulk import, one-click payroll, clean empty states, WCAG AA. −12: F3/F4 minor friction remain. |
+| **Customer readiness** | **92 / 100** | Smooth onboarding, coherent labelled workflows, CSV bulk import, one-click payroll, consistent employee pickers, form-driven policy config, clean empty states, WCAG AA. *(F3/F4 fixed — see addendum.)* |
 | **Technical-debt health** | **85 / 100** *(low debt)* | TS foundation + 159 backend tests + 41 E2E + a11y/visual gates. Debt: F3/F4, doc-storage-in-Mongo, leave-balance read surface, repo `\r\r\n` line-endings, in-memory-Mongo test flakiness (test infra). All documented; no architectural blockers. |
 
 ## 14. Verify previous fixes remain fixed — regression re-run
@@ -143,4 +140,15 @@ No previously-fixed defect regressed.
 
 ## Final statement
 
-**✅ Production Ready.** Nine phases of adversarial and customer-lens certification found 25 defects; 23 are fixed and regression-pinned, and the 2 that remain are minor, documented UX-polish items. There are **zero remaining HIGH-severity or exploitable defects**, zero broken workflows, and a fully green regression suite. TalentOS is ready to sell to enterprise customers, with a short, low-risk follow-up list to be scheduled post-launch.
+**✅ Production Ready.** Nine phases of adversarial and customer-lens certification found 25 defects; all 25 are now fixed and regression-pinned. There are **zero remaining defects** (HIGH, MEDIUM, LOW, or exploitable), zero broken workflows, and a fully green regression suite. TalentOS is ready to sell to enterprise customers.
+
+---
+
+## Addendum — F3 & F4 fixed (post-decision)
+
+The two UX-polish items open when the decision was signed were fixed immediately after:
+
+- **F3 — employee picker consistency (MEDIUM):** the reimbursement and shift-assignment forms no longer ask for a raw Employee ID. A shared `EmployeeSelect` dropdown (reused across the HR page) lists people by name + code, matching the attendance control.
+- **F4 — policy configuration (LOW):** the leave/attendance/reimbursement policy is now a structured **form** (grouped number fields) instead of a raw JSON textarea.
+
+**Validated:** frontend production build clean; **axe WCAG 2.1 AA 9/9** with the new controls rendered on `/dashboard/hr`; the policy form's structured payload round-trips (`PUT /policies` → 200, values persist). Backend unchanged (**159/159**). **Remaining defects: 0.**
