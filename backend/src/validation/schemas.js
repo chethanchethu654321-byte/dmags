@@ -26,14 +26,16 @@ const jobCreate = z.object({
   description: longText(20000),
   department: z.string().trim().max(120).optional(),
   status: z.enum(JOB_STATUS).optional(),
-  assignedTo: optionalObjectId
+  assignedTo: optionalObjectId,
+  clientId: optionalObjectId
 });
 const jobUpdate = z.object({
   title: shortText(160).optional(),
   description: longText(20000).optional(),
   department: z.string().trim().max(120).optional(),
   status: z.enum(JOB_STATUS).optional(),
-  assignedTo: optionalObjectId
+  assignedTo: optionalObjectId,
+  clientId: optionalObjectId
 });
 
 // ---- Candidates ---- (stage & aiScore intentionally excluded: server owns them)

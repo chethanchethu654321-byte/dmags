@@ -12,9 +12,10 @@ const documentSchema = new mongoose.Schema(
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     employeeId: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", index: true },
     candidateId: { type: mongoose.Schema.Types.ObjectId, ref: "Candidate", index: true },
+    jobId: { type: mongoose.Schema.Types.ObjectId, ref: "Job", index: true },
     category: {
       type: String,
-      enum: ["ID", "Contract", "Resume", "Offer", "Certificate", "Other"],
+      enum: ["ID", "Contract", "Resume", "Offer", "Certificate", "JD", "Other"],
       default: "Other"
     },
     fileName: { type: String, required: true, trim: true },

@@ -7,7 +7,9 @@ const jobSchema = new mongoose.Schema(
     description: { type: String, required: true },
     department: { type: String, trim: true },
     status: { type: String, enum: ["Open", "Closed", "Paused"], default: "Open" },
-    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" }
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Optional: the client this requirement is being filled for (staffing/agency use).
+    clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", index: true }
   },
   { timestamps: true }
 );

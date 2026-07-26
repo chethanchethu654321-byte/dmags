@@ -15,7 +15,10 @@ import ActionListSection from "@/components/ActionListSection";
 
 export default function RecruiterDashboard() {
   const [jobs, setJobs] = useState([]);
-  const [jobForm, setJobForm] = useState({ title: "", description: "", department: "" });
+  const [jobForm, setJobForm] = useState({ title: "", description: "", department: "", clientId: "" });
+  const [clients, setClients] = useState([]);
+  const [jdFile, setJdFile] = useState(null); // held JD file, attached to the job after it's created
+  const [jdBusy, setJdBusy] = useState(false);
   // Editing/deleting a job had no UI: PUT and DELETE /jobs/:id were API-only, so
   // a posted job could never be corrected or removed from the product.
   const [editingJob, setEditingJob] = useState(null); // { _id, title, department, status }
@@ -128,6 +131,48 @@ export default function RecruiterDashboard() {
     }
   };
 
+  // Generate a JD from the title (works even without a paid AI key via the local
+  // fallback), so "Generate JD" is useful right when you create the job.
+  const generateJdForForm = async () => {
+    if (!jobForm.title.trim()) {
+      setFeedback({ message: "Enter a job title first, then generate the description.", type: "error" });
+      return;
+    }
+    setJdBusy(true);
+    try {
+      const res = await apiRequest("/ai/jd-generate", {
+        method: "POST",
+        body: JSON.stringify({ title: jobForm.title.trim(), department: jobForm.department.trim() })
+      });
+      if (res?.jd) setJobForm((f) => ({ ...f, description: res.jd }));
+      setFeedback({ message: "Draft description generated — review and edit before creating the job.", type: "success" });
+    } catch (e) {
+      setFeedback({ message: e.message || "Could not generate a description.", type: "error" });
+    } finally {
+      setJdBusy(false);
+    }
+  };
+
+  // Upload a JD file (PDF/DOCX/TXT): read its text to prefill the description and
+  // hold the file so it's stored on the job when saved.
+  const onJdFile = async (file) => {
+    if (!file) return;
+    setJdBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await apiUpload("/jobs/jd-extract", fd);
+      if (res?.text) setJobForm((f) => ({ ...f, description: res.text }));
+      setJdFile(file);
+      setFeedback({ message: `Read "${file.name}" — description filled. Edit if needed, then create the job.`, type: "success" });
+    } catch (e) {
+      setJdFile(null);
+      setFeedback({ message: e.message || "Could not read that file.", type: "error" });
+    } finally {
+      setJdBusy(false);
+    }
+  };
+
   const createJob = async () => {
     // API rejections were unhandled here: a 4xx left the form silent with no
     // message to the user and an unhandled promise rejection in the console (P1-005).
@@ -141,15 +186,31 @@ export default function RecruiterDashboard() {
         body: JSON.stringify({
           title: jobForm.title.trim(),
           description: jobForm.description.trim(),
-          department: jobForm.department.trim()
+          department: jobForm.department.trim(),
+          ...(jobForm.clientId ? { clientId: jobForm.clientId } : {})
         })
       });
-      setJobForm({ title: "", description: "", department: "" });
+      // Attach the original JD file to the job so the client's shared file isn't lost.
+      let attachNote = "";
+      if (jdFile && created?._id) {
+        try {
+          const fd = new FormData();
+          fd.append("file", jdFile);
+          await apiUpload(`/jobs/${created._id}/jd-file`, fd);
+        } catch (err) {
+          attachNote = ` (the JD file couldn't be attached: ${err.message})`;
+        }
+      }
+      setJobForm({ title: "", description: "", department: "", clientId: "" });
+      setJdFile(null);
       await loadJobs();
       if (created?._id) {
         setSelectedJobId(created._id);
       }
-      setFeedback({ message: "Job created. It is now selected in the recruitment assistant.", type: "success" });
+      setFeedback({
+        message: `Job created. It is now selected in the recruitment assistant.${attachNote}`,
+        type: attachNote ? "info" : "success"
+      });
     } catch (e) {
       setFeedback({ message: e.message || "Something went wrong. Please try again.", type: "error" });
     }
@@ -180,12 +241,13 @@ export default function RecruiterDashboard() {
         }
       };
 
-      const [pipelineRes, interviewsRes, offersRes, jobsRes, candRes] = await Promise.all([
+      const [pipelineRes, interviewsRes, offersRes, jobsRes, candRes, clientsRes] = await Promise.all([
         safe("/pipeline", []),
         safe("/interviews", []),
         safe("/offers", []),
         safe("/jobs", { data: [] }),
-        safe("/candidates?limit=100", { data: [] })
+        safe("/candidates?limit=100", { data: [] }),
+        safe("/staffing/clients", { data: [] })
       ]);
 
       if (cancelled) return;
@@ -194,6 +256,7 @@ export default function RecruiterDashboard() {
       setOffers(asApiList(offersRes));
       setJobs(jobsRes?.data || []);
       setCandidatesFlat(candRes?.data || []);
+      setClients(clientsRes?.data || []);
       setLoading(false);
       if (hadFailure) setLoadError("Some recruiter dashboard data could not be loaded.");
     })();
@@ -683,9 +746,42 @@ export default function RecruiterDashboard() {
           <div className="mb-4 grid gap-2 md:grid-cols-2">
             <ValidatedInput placeholder="Job title" value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
             <ValidatedInput placeholder="Department (optional)" value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
+            <select
+              aria-label="Client (optional)"
+              className="rounded border border-slate-200 p-2 text-xs md:col-span-2"
+              value={jobForm.clientId}
+              onChange={(e) => setJobForm({ ...jobForm, clientId: e.target.value })}
+            >
+              <option value="">Client (optional)</option>
+              {clients.map((c) => (
+                <option key={c._id} value={c._id}>{c.name}</option>
+              ))}
+            </select>
+            <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+              <button
+                type="button"
+                disabled={jdBusy || !canManageAts}
+                className="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                onClick={generateJdForForm}
+                title="Draft a job description from the title"
+              >
+                {jdBusy ? "Working…" : "Generate JD"}
+              </button>
+              <label className="cursor-pointer rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                Upload JD file
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,.txt"
+                  className="hidden"
+                  disabled={jdBusy || !canManageAts}
+                  onChange={(e) => onJdFile(e.target.files && e.target.files[0])}
+                />
+              </label>
+              {jdFile ? <span className="text-xs text-slate-500">Attached: {jdFile.name}</span> : null}
+            </div>
             <textarea
               className="md:col-span-2 min-h-[72px] rounded border border-slate-200 p-2 text-xs"
-              placeholder="Job description (required)"
+              placeholder="Job description (required) — type it, generate it, or upload a JD file"
               value={jobForm.description}
               onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
             />
