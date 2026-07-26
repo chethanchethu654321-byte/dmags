@@ -24,7 +24,6 @@ export default function RecruiterDashboard() {
   const [editingJob, setEditingJob] = useState(null); // { _id, title, department, status }
   const [pendingJobDelete, setPendingJobDelete] = useState(null); // { job, message } — 409 confirm
   const [board, setBoard] = useState([]);
-  const [jd, setJd] = useState("");
   const [questions, setQuestions] = useState([]);
   const [screeningItems, setScreeningItems] = useState([]);
   const [interviews, setInterviews] = useState([]);
@@ -289,33 +288,6 @@ export default function RecruiterDashboard() {
       setFeedback({ message: error.message || "Could not move candidate", type: "error" });
     } finally {
       await loadBoard();
-    }
-  };
-
-  const runGenerateJd = async () => {
-    if (!selectedJob) {
-      setFeedback({ message: "Select a job first.", type: "error" });
-      return;
-    }
-    setAssistantBusy("jd");
-    setFeedback({ message: "", type: "info" });
-    try {
-      const jdRes = await apiRequest("/ai/jd-generate", {
-        method: "POST",
-        body: JSON.stringify({
-          title: selectedJob.title,
-          department: selectedJob.department || "",
-          responsibilities: [],
-          mustHaveSkills: [],
-          description: selectedJob.description || ""
-        })
-      });
-      setJd(jdRes.jd || "");
-      setFeedback({ message: "Job description generated for the selected role.", type: "success" });
-    } catch (e) {
-      setFeedback({ message: e.message || "Could not generate JD (check AI feature / plan).", type: "error" });
-    } finally {
-      setAssistantBusy("");
     }
   };
 
@@ -909,14 +881,6 @@ export default function RecruiterDashboard() {
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={!canManageAts || !selectedJob || assistantBusy === "jd"}
-                  className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
-                  onClick={runGenerateJd}
-                >
-                  {assistantBusy === "jd" ? "Generating…" : "Generate JD"}
-                </button>
-                <button
-                  type="button"
                   disabled={!canManageAts || !selectedJob || assistantBusy === "screening"}
                   className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   onClick={runScreeningQuestions}
@@ -934,11 +898,7 @@ export default function RecruiterDashboard() {
               </div>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div>
-                <p className="text-xs font-semibold text-slate-700">Generated job description</p>
-                <pre className="mt-2 max-h-64 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">{jd || "Run “Generate JD” after selecting a job."}</pre>
-              </div>
+            <div className="grid gap-4">
               <div>
                 <p className="text-xs font-semibold text-slate-700">Screening questions</p>
                 <div className="mt-2 max-h-64 space-y-3 overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
