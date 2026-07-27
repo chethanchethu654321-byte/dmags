@@ -157,4 +157,68 @@ const metricsSummary = async (req, res) => {
   return res.json(summary);
 };
 
-module.exports = { recruitmentFunnel, offerReport, attritionReport, headcountReport, metricsSummary };
+/**
+ * Per-recruiter performance, attributed via Candidate.sourcedBy: candidates
+ * sourced, active pipeline, offers (letters for their candidates), hires, and
+ * conversion. Admin/HR Manager see every recruiter; a Recruiter sees only their
+ * own row (self-view). Legacy candidates without a sourcing recruiter (null)
+ * are excluded from attribution.
+ */
+const recruiterPerformance = async (req, res) => {
+  const companyId = oid(req.user.companyId);
+
+  const match = { companyId, sourcedBy: { $ne: null } };
+  if (req.user.role === "Recruiter") match.sourcedBy = oid(req.user.userId);
+
+  const [byRecruiter, offersByRecruiter] = await Promise.all([
+    Candidate.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$sourcedBy",
+          candidatesAdded: { $sum: 1 },
+          activePipeline: { $sum: { $cond: [{ $in: ["$stage", ["Applied", "Screening", "Interview"]] }, 1, 0] } },
+          hired: { $sum: { $cond: [{ $eq: ["$stage", "Hired"] }, 1, 0] } }
+        }
+      },
+      { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "recruiter" } },
+      { $unwind: "$recruiter" },
+      { $project: { candidatesAdded: 1, activePipeline: 1, hired: 1, recruiterName: "$recruiter.name" } },
+      { $sort: { candidatesAdded: -1 } }
+    ]),
+    Candidate.aggregate([
+      { $match: match },
+      { $lookup: { from: "offerletters", localField: "_id", foreignField: "candidateId", as: "offers" } },
+      { $group: { _id: "$sourcedBy", offers: { $sum: { $size: "$offers" } } } }
+    ])
+  ]);
+
+  const offersMap = new Map(offersByRecruiter.map((o) => [String(o._id), o.offers]));
+  const rows = byRecruiter.map((r) => ({
+    recruiterId: String(r._id),
+    recruiterName: r.recruiterName,
+    candidatesAdded: r.candidatesAdded,
+    activePipeline: r.activePipeline,
+    offers: offersMap.get(String(r._id)) || 0,
+    hired: r.hired,
+    conversionRate: pct(r.hired, r.candidatesAdded)
+  }));
+
+  return sendReport(
+    res,
+    req,
+    "recruiter-performance",
+    [
+      { key: "recruiterName", header: "Recruiter" },
+      { key: "candidatesAdded", header: "Candidates Added" },
+      { key: "activePipeline", header: "Active Pipeline" },
+      { key: "offers", header: "Offers" },
+      { key: "hired", header: "Hired" },
+      { key: "conversionRate", header: "Conversion %" }
+    ],
+    rows,
+    { scope: req.user.role === "Recruiter" ? "self" : "all" }
+  );
+};
+
+module.exports = { recruitmentFunnel, offerReport, attritionReport, headcountReport, metricsSummary, recruiterPerformance };

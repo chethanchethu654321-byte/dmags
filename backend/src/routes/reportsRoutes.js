@@ -4,7 +4,8 @@ const {
   offerReport,
   attritionReport,
   headcountReport,
-  metricsSummary
+  metricsSummary,
+  recruiterPerformance
 } = require("../controllers/reportsController");
 const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
@@ -16,6 +17,7 @@ router.use(requireFeature("analytics"));
 router.use(requireRoles("Admin", "HR", "Recruiter"));
 
 router.get("/metrics", asyncHandler(metricsSummary));
+router.get("/recruiter-performance", asyncHandler(recruiterPerformance));
 router.get("/recruitment-funnel", asyncHandler(recruitmentFunnel));
 router.get("/offers", asyncHandler(offerReport));
 router.get("/attrition", asyncHandler(attritionReport));
