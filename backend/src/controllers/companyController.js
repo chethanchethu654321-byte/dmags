@@ -1,9 +1,36 @@
 const Company = require("../models/Company");
 const User = require("../models/User");
+const Employee = require("../models/Employee");
 const bcrypt = require("bcryptjs");
 const { recordAudit } = require("../services/auditService");
 const { validatePassword, generatePassword } = require("../utils/passwordPolicy");
 const { revokeAllUserSessions } = require("../services/authSessions");
+
+// Staff logins that also need employee self-service (leave / attendance /
+// payslips). Admins are the workspace owner, not a self-service employee.
+const SELF_SERVICE_STAFF_ROLES = ["HR", "Recruiter"];
+
+/**
+ * Give a staff login a linked Employee profile so leave/attendance/payslip
+ * self-service works for them. Best-effort and idempotent: never blocks user
+ * creation, and skips if the user already has a profile.
+ */
+const ensureStaffEmployeeProfile = async ({ companyId, user }) => {
+  try {
+    if (!SELF_SERVICE_STAFF_ROLES.includes(user.role)) return;
+    const existing = await Employee.findOne({ userId: user._id }).select("_id").lean();
+    if (existing) return;
+    await Employee.create({
+      companyId,
+      userId: user._id,
+      employeeCode: `EMP-${String(user._id).slice(-8).toUpperCase()}`,
+      joinDate: new Date(),
+      designation: user.role
+    });
+  } catch {
+    /* self-service profile is a convenience; never fail the user creation */
+  }
+};
 
 const stripBillingAndProviderFields = (company) => {
   if (!company || typeof company !== "object") return company;
@@ -103,6 +130,8 @@ const createUserInTenant = async (req, res) => {
     password: hashed,
     role
   });
+  // HR Manager / Recruiter logins also get an employee profile for self-service.
+  await ensureStaffEmployeeProfile({ companyId: req.user.companyId, user });
   await recordAudit({
     companyId: req.user.companyId,
     actorUserId: req.user.userId,
