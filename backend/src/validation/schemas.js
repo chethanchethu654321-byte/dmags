@@ -37,6 +37,11 @@ const jobUpdate = z.object({
   assignedTo: optionalObjectId,
   clientId: optionalObjectId
 });
+// HR Manager assigns recruiters to a job. The full set is sent each time
+// (reassignable anytime); an empty array clears all assignments.
+const jobAssignRecruiters = z.object({
+  recruiterIds: z.array(objectId).max(50)
+});
 
 // ---- Candidates ---- (stage & aiScore intentionally excluded: server owns them)
 const candidateFields = {
@@ -473,6 +478,7 @@ const integrationsUpdate = z.object({
 module.exports = {
   jobCreate,
   jobUpdate,
+  jobAssignRecruiters,
   candidateCreate,
   candidateBulk,
   pipelineMove,

@@ -2,7 +2,10 @@ const Job = require("../models/Job");
 const Candidate = require("../models/Candidate");
 const Client = require("../models/Client");
 const Document = require("../models/Document");
+const User = require("../models/User");
 const { releaseCapacity } = require("../services/planLimits");
+const { notifyUser } = require("../services/notify");
+const { recordAudit } = require("../services/auditService");
 
 // A job may optionally reference a client; that client must belong to the same
 // tenant (never link across workspaces).
@@ -31,6 +34,7 @@ const listJobs = async (req, res) => {
   const [jobs, total] = await Promise.all([
     Job.find(filter)
       .populate("assignedTo", "name role")
+      .populate("assignedRecruiters", "name")
       .populate("clientId", "name")
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -39,6 +43,77 @@ const listJobs = async (req, res) => {
     Job.countDocuments(filter)
   ]);
   return res.json({ page, limit, total, data: jobs });
+};
+
+/**
+ * Jobs the calling user is assigned to as a recruiter. Powers the recruiter's
+ * "My assigned jobs" view; also usable by Admin/HR to preview their own queue.
+ */
+const listMyAssignedJobs = async (req, res) => {
+  const jobs = await Job.find({ companyId: req.user.companyId, assignedRecruiters: req.user.userId })
+    .populate("clientId", "name")
+    .sort({ createdAt: -1 })
+    .lean();
+  return res.json({ data: jobs });
+};
+
+/**
+ * HR Manager (or Admin) assigns recruiters to a job. The full set is sent each
+ * time and replaces the previous assignment (reassignable anytime, not locked).
+ * Each recruiter must be a Recruiter in this tenant. Newly-added recruiters get
+ * an in-app notification; the change is audited.
+ */
+const assignRecruiters = async (req, res) => {
+  const { recruiterIds } = req.body;
+  const companyId = req.user.companyId;
+
+  const job = await Job.findOne({ _id: req.params.id, companyId });
+  if (!job) return res.status(404).json({ message: "Job not found" });
+
+  const unique = [...new Set(recruiterIds.map(String))];
+  if (unique.length) {
+    // Every id must be a Recruiter in THIS tenant (never assign across tenants
+    // or to a non-recruiter user).
+    const valid = await User.find({ _id: { $in: unique }, companyId, role: "Recruiter", disabledAt: null })
+      .select("_id")
+      .lean();
+    if (valid.length !== unique.length) {
+      return res.status(400).json({ message: "One or more recruiters were not found in this workspace." });
+    }
+  }
+
+  const previous = new Set((job.assignedRecruiters || []).map(String));
+  const added = unique.filter((id) => !previous.has(id));
+
+  job.assignedRecruiters = unique;
+  await job.save();
+
+  // Notify only the newly-added recruiters (best-effort).
+  await Promise.all(
+    added.map((userId) =>
+      notifyUser({
+        companyId,
+        userId,
+        type: "job.assigned",
+        title: "You've been assigned to a job",
+        body: `You are now sourcing for "${job.title}".`,
+        link: "/dashboard/recruiter#assigned-jobs"
+      })
+    )
+  );
+
+  await recordAudit({
+    companyId,
+    actorUserId: req.user.userId,
+    action: "job.recruiters_assigned",
+    resourceType: "Job",
+    resourceId: job._id,
+    metadata: { count: unique.length, added: added.length },
+    req
+  });
+
+  const populated = await Job.findById(job._id).populate("assignedRecruiters", "name email").lean();
+  return res.json(populated);
 };
 
 const updateJob = async (req, res) => {
@@ -146,6 +221,8 @@ const downloadJdFile = async (req, res) => {
 module.exports = {
   createJob,
   listJobs,
+  listMyAssignedJobs,
+  assignRecruiters,
   updateJob,
   deleteJob,
   extractJdText,

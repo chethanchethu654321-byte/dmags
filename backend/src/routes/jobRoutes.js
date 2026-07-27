@@ -3,6 +3,8 @@ const multer = require("multer");
 const {
   createJob,
   listJobs,
+  listMyAssignedJobs,
+  assignRecruiters,
   updateJob,
   deleteJob,
   extractJdText,
@@ -13,7 +15,7 @@ const { auth, requireRoles } = require("../middlewares/auth");
 const asyncHandler = require("../middlewares/asyncHandler");
 const enforcePlanLimit = require("../middlewares/enforcePlanLimit");
 const validate = require("../middlewares/validate");
-const { jobCreate, jobUpdate } = require("../validation/schemas");
+const { jobCreate, jobUpdate, jobAssignRecruiters } = require("../validation/schemas");
 
 const jdUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 // Recruiters view jobs and JDs to source candidates, but only the HR Manager
@@ -26,7 +28,14 @@ const router = express.Router();
 
 router.use(auth);
 router.get("/", viewJobs, asyncHandler(listJobs));
+// Recruiter's own assigned-jobs queue. Declared before "/:id/..." routes; it is
+// a distinct top-level path so there is no shadowing, but keep it grouped here.
+router.get("/mine", viewJobs, asyncHandler(listMyAssignedJobs));
 router.post("/", manageJobs, validate({ body: jobCreate }), enforcePlanLimit("jobs"), asyncHandler(createJob));
+
+// HR Manager assigns/reassigns recruiters to a job (Admin override). Recruiters
+// cannot assign themselves.
+router.put("/:id/recruiters", manageJobs, validate({ body: jobAssignRecruiters }), asyncHandler(assignRecruiters));
 
 // JD file handling: extract text to prefill a new job's description and store the
 // original file — both part of authoring a job (HR Manager / Admin). Recruiters
