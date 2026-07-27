@@ -8,6 +8,9 @@ const jobSchema = new mongoose.Schema(
     department: { type: String, trim: true },
     status: { type: String, enum: ["Open", "Closed", "Paused"], default: "Open" },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Recruiters assigned to work this job by the HR Manager. Multiple allowed and
+    // reassignable anytime (P3). Legacy single `assignedTo` retained for compatibility.
+    assignedRecruiters: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     // Optional: the client this requirement is being filled for (staffing/agency use).
     clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", index: true }
   },

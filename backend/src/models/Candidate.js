@@ -10,6 +10,9 @@ const candidateSchema = new mongoose.Schema(
     skills: [{ type: String, trim: true }],
     experienceYears: { type: Number, default: 0 },
     aiScore: { type: Number, default: 0 },
+    // The recruiter who sourced/added this candidate. Nullable: candidates created
+    // before recruiter attribution (P1) keep null. Enables per-recruiter analytics.
+    sourcedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     stage: {
       type: String,
       enum: ["Applied", "Screening", "Interview", "Offer", "Hired", "Rejected"],

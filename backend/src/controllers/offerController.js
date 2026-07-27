@@ -4,21 +4,27 @@ const { parseListPagination } = require("../utils/listPagination");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
 const { dispatchEvent } = require("../services/webhookDispatch");
+const { registerFinalizer } = require("../services/approvalEngine");
 
 // Pipeline stages that an offer's lifecycle may advance a candidate into.
 const EARLY_STAGES = ["Applied", "Screening", "Interview"];
 
-const createOfferLetter = async (req, res) => {
-  const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
-  const candidate = await Candidate.findOne({ _id: candidateId, companyId: req.user.companyId }).lean();
-  if (!candidate) return res.status(404).json({ message: "Candidate not found" });
+/**
+ * Shared offer-letter creation used by both the direct create route and the
+ * approval-chain finalizer, so the candidate guard stays in one place.
+ * @param {{ companyId: any, candidateId: any, offeredRole: string, ctc: number, joiningDate: any, content: string }} data
+ * @returns {Promise<{ offer: any } | { error: { status: number, message: string } }>}
+ */
+const createOfferFromData = async ({ companyId, candidateId, offeredRole, ctc, joiningDate, content }) => {
+  const candidate = await Candidate.findOne({ _id: candidateId, companyId }).lean();
+  if (!candidate) return { error: { status: 404, message: "Candidate not found" } };
   if (candidate.stage === "Rejected" || candidate.stage === "Hired") {
-    return res.status(409).json({
-      message: `Cannot create an offer for a candidate in the "${candidate.stage}" stage.`
-    });
+    return {
+      error: { status: 409, message: `Cannot create an offer for a candidate in the "${candidate.stage}" stage.` }
+    };
   }
   const offer = await OfferLetter.create({
-    companyId: req.user.companyId,
+    companyId,
     candidateId,
     offeredRole,
     ctc,
@@ -26,7 +32,39 @@ const createOfferLetter = async (req, res) => {
     content,
     status: "Draft"
   });
-  return res.status(201).json(offer);
+  return { offer };
+};
+
+// Dormant approval-chain finalizer for offers (P0 scaffolding). When a tenant
+// configures an "offer" chain (P4) and its final step is Approved, the offer
+// proposed by the recruiter (carried in request.metadata) becomes a Draft
+// OfferLetter. Inert until a chain + request-creation route exist (P4): with no
+// "offer" chain configured, no request is ever created, so this never fires.
+registerFinalizer("offer", async (request, decision) => {
+  if (decision !== "Approved") return;
+  const m = request.metadata || {};
+  await createOfferFromData({
+    companyId: request.companyId,
+    candidateId: m.candidateId,
+    offeredRole: m.offeredRole,
+    ctc: m.ctc,
+    joiningDate: m.joiningDate,
+    content: m.content
+  });
+});
+
+const createOfferLetter = async (req, res) => {
+  const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
+  const result = await createOfferFromData({
+    companyId: req.user.companyId,
+    candidateId,
+    offeredRole,
+    ctc,
+    joiningDate,
+    content
+  });
+  if (result.error) return res.status(result.error.status).json({ message: result.error.message });
+  return res.status(201).json(result.offer);
 };
 
 const updateOfferStatus = async (req, res) => {
