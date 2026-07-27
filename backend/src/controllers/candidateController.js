@@ -36,6 +36,9 @@ const createCandidate = async (req, res) => {
       companyId: req.user.companyId
     };
     payload.aiScore = calculateCandidateScore(payload);
+    // Attribute the sourcing recruiter server-side (never from the client body),
+    // so per-recruiter analytics reflect who actually added the candidate.
+    payload.sourcedBy = req.user.userId;
 
     const candidate = await Candidate.create(payload);
     void dispatchEvent({
@@ -81,6 +84,7 @@ const getCandidateProfile = async (req, res) => {
   const companyId = req.user.companyId;
   const candidate = await Candidate.findOne({ _id: req.params.id, companyId })
     .populate("jobId", "title status department")
+    .populate("sourcedBy", "name email")
     .lean();
   if (!candidate) return res.status(404).json({ message: "Candidate not found" });
 
@@ -128,6 +132,7 @@ const bulkUploadCandidates = async (req, res) => {
       }
       const payload = { ...row, email, phone, companyId: req.user.companyId };
       payload.aiScore = calculateCandidateScore(payload);
+      payload.sourcedBy = req.user.userId; // attribute the sourcing recruiter (server-side)
       await Candidate.create(payload);
       result.created += 1;
     } catch (error) {
