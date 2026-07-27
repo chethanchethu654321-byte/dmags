@@ -9,6 +9,6 @@ const router = express.Router();
 router.use(auth);
 
 router.get("/", asyncHandler(listShifts));
-router.post("/", requireRoles("Admin", "HR"), validate({ body: shiftAssign }), asyncHandler(assignShift));
+router.post("/", requireRoles("Admin"), validate({ body: shiftAssign }), asyncHandler(assignShift));
 
 module.exports = router;

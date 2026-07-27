@@ -16,21 +16,26 @@ const validate = require("../middlewares/validate");
 const { jobCreate, jobUpdate } = require("../validation/schemas");
 
 const jdUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
-const recruiting = requireRoles("Admin", "HR", "Recruiter");
+// Recruiters view jobs and JDs to source candidates, but only the HR Manager
+// (and Admin as super-user override) create/edit jobs. Job authoring is not a
+// recruiter action under the role model.
+const viewJobs = requireRoles("Admin", "HR", "Recruiter");
+const manageJobs = requireRoles("Admin", "HR");
 
 const router = express.Router();
 
 router.use(auth);
-router.get("/", recruiting, asyncHandler(listJobs));
-router.post("/", recruiting, validate({ body: jobCreate }), enforcePlanLimit("jobs"), asyncHandler(createJob));
+router.get("/", viewJobs, asyncHandler(listJobs));
+router.post("/", manageJobs, validate({ body: jobCreate }), enforcePlanLimit("jobs"), asyncHandler(createJob));
 
-// JD file handling (recruiter convenience): extract text to prefill a new job's
-// description, and store the original file attached to a job so it isn't lost.
-router.post("/jd-extract", recruiting, jdUpload.single("file"), asyncHandler(extractJdText));
-router.post("/:id/jd-file", recruiting, jdUpload.single("file"), asyncHandler(attachJdFile));
-router.get("/:id/jd-file", recruiting, asyncHandler(downloadJdFile));
+// JD file handling: extract text to prefill a new job's description and store the
+// original file — both part of authoring a job (HR Manager / Admin). Recruiters
+// may still download a job's JD to source against it.
+router.post("/jd-extract", manageJobs, jdUpload.single("file"), asyncHandler(extractJdText));
+router.post("/:id/jd-file", manageJobs, jdUpload.single("file"), asyncHandler(attachJdFile));
+router.get("/:id/jd-file", viewJobs, asyncHandler(downloadJdFile));
 
-router.put("/:id", recruiting, validate({ body: jobUpdate }), asyncHandler(updateJob));
-router.delete("/:id", requireRoles("Admin", "HR"), asyncHandler(deleteJob));
+router.put("/:id", manageJobs, validate({ body: jobUpdate }), asyncHandler(updateJob));
+router.delete("/:id", manageJobs, asyncHandler(deleteJob));
 
 module.exports = router;

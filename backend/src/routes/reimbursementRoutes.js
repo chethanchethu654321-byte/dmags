@@ -13,10 +13,10 @@ const router = express.Router();
 router.use(auth);
 
 router.get("/", asyncHandler(listReimbursements));
-router.post("/", requireRoles("Employee", "Admin", "HR"), validate({ body: reimbursementCreate }), asyncHandler(createReimbursement));
+router.post("/", requireRoles("Employee", "Recruiter", "Admin", "HR"), validate({ body: reimbursementCreate }), asyncHandler(createReimbursement));
 router.put(
   "/:id/status",
-  requireRoles("Admin", "HR"),
+  requireRoles("Admin"),
   validate({ body: reimbursementStatusUpdate }),
   asyncHandler(updateReimbursementStatus)
 );

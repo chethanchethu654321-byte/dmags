@@ -9,7 +9,7 @@ const router = express.Router();
 router.use(auth);
 
 router.get("/", asyncHandler(listHolidays));
-router.post("/", requireRoles("Admin", "HR"), validate({ body: holidayCreate }), asyncHandler(createHoliday));
-router.delete("/:id", requireRoles("Admin", "HR"), asyncHandler(deleteHoliday));
+router.post("/", requireRoles("Admin"), validate({ body: holidayCreate }), asyncHandler(createHoliday));
+router.delete("/:id", requireRoles("Admin"), asyncHandler(deleteHoliday));
 
 module.exports = router;

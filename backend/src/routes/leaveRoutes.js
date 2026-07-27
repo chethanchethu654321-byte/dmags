@@ -9,7 +9,7 @@ const router = express.Router();
 
 router.use(auth);
 router.get("/", asyncHandler(listLeaves));
-router.post("/", requireRoles("Employee", "Admin", "HR"), validate({ body: leaveCreate }), asyncHandler(applyLeave));
+router.post("/", requireRoles("Employee", "Recruiter", "Admin", "HR"), validate({ body: leaveCreate }), asyncHandler(applyLeave));
 router.put("/:id/status", requireRoles("Admin", "HR"), validate({ body: leaveStatusUpdate }), asyncHandler(updateLeaveStatus));
 
 module.exports = router;

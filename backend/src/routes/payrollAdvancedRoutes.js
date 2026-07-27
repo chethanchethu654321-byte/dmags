@@ -15,9 +15,9 @@ const router = express.Router();
 router.use(auth);
 router.use(requireFeature("payrollAdvanced"));
 
-router.post("/components", requireRoles("Admin", "HR"), validate({ body: payrollComponentCreate }), asyncHandler(addVariableComponent));
-router.post("/bonus", requireRoles("Admin", "HR"), validate({ body: bonusGrant }), asyncHandler(grantBonus));
-router.post("/salary-revision", requireRoles("Admin", "HR"), validate({ body: salaryRevisionCreate }), asyncHandler(reviseSalary));
-router.get("/salary-revision/:employeeId", requireRoles("Admin", "HR"), asyncHandler(getSalaryRevisionHistory));
+router.post("/components", requireRoles("Admin"), validate({ body: payrollComponentCreate }), asyncHandler(addVariableComponent));
+router.post("/bonus", requireRoles("Admin"), validate({ body: bonusGrant }), asyncHandler(grantBonus));
+router.post("/salary-revision", requireRoles("Admin"), validate({ body: salaryRevisionCreate }), asyncHandler(reviseSalary));
+router.get("/salary-revision/:employeeId", requireRoles("Admin"), asyncHandler(getSalaryRevisionHistory));
 
 module.exports = router;

@@ -8,10 +8,10 @@ const { attendanceMark, attendanceBulkMark } = require("../validation/schemas");
 const router = express.Router();
 
 router.use(auth);
-router.post("/", requireRoles("Admin", "HR"), validate({ body: attendanceMark }), asyncHandler(markAttendance));
+router.post("/", requireRoles("Admin"), validate({ body: attendanceMark }), asyncHandler(markAttendance));
 router.post(
   "/bulk",
-  requireRoles("Admin", "HR"),
+  requireRoles("Admin"),
   validate({ body: attendanceBulkMark }),
   asyncHandler(bulkMarkAttendance)
 );

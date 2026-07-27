@@ -21,7 +21,7 @@ router.use(auth);
 
 router.get("/", asyncHandler(listDocuments));
 router.get("/:id/download", asyncHandler(downloadDocument));
-router.post("/", requireRoles("Admin", "HR"), sensitiveOpLimiter, upload.single("file"), asyncHandler(uploadDocument));
-router.delete("/:id", requireRoles("Admin", "HR"), asyncHandler(deleteDocument));
+router.post("/", requireRoles("Admin"), sensitiveOpLimiter, upload.single("file"), asyncHandler(uploadDocument));
+router.delete("/:id", requireRoles("Admin"), asyncHandler(deleteDocument));
 
 module.exports = router;

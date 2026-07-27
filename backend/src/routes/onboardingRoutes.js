@@ -9,10 +9,10 @@ const router = express.Router();
 router.use(auth);
 
 router.get("/tasks", asyncHandler(listTasks));
-router.post("/tasks", requireRoles("Admin", "HR"), validate({ body: onboardingTaskCreate }), asyncHandler(createTask));
+router.post("/tasks", requireRoles("Admin"), validate({ body: onboardingTaskCreate }), asyncHandler(createTask));
 router.put(
   "/tasks/:id/status",
-  requireRoles("Admin", "HR"),
+  requireRoles("Admin"),
   validate({ body: onboardingTaskStatus }),
   asyncHandler(updateTaskStatus)
 );
