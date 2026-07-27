@@ -101,3 +101,4 @@ A phase is not finished until **all four** hold:
 - **7.4** **C2H-specific** self-service nuances.
 - **7.5** **Delegation / override configuration UI.**
 - **7.6** Future **"Ops/Finance" role** to relieve the Admin bottleneck.
+- **7.7** **Employee/Recruiter attendance self check-in** endpoint (today attendance is manager/Admin-marked only; there is no self-mark route). Decided during P2 (2026-07-27) to add in a later phase.
