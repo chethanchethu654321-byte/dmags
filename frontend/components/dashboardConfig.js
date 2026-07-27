@@ -7,6 +7,19 @@ const dashboardLinks = {
   Employee: "/dashboard/employee"
 };
 
+// Display names for roles. The stored role value stays "HR"; the product shows
+// it as "HR Manager" (Head of Recruitment) per the role model.
+export const roleLabels = {
+  Admin: "Admin",
+  HR: "HR Manager",
+  Recruiter: "Recruiter",
+  Employee: "Employee"
+};
+
+export function getRoleLabel(role) {
+  return roleLabels[role] || role || "User";
+}
+
 export const navigationByRole = {
   Admin: [
     { label: "Dashboard", href: dashboardLinks.Admin },
@@ -60,6 +73,7 @@ export const navigationByRole = {
       label: "Analytics",
       items: [
         { label: "Reports & Metrics", href: "/dashboard/reports" },
+        { label: "Recruiter Performance", href: "/dashboard/reports#recruiter-performance" },
         { label: "HR Analytics", href: "/dashboard/admin#analytics" },
         { label: "Recruitment Analytics", href: "/dashboard/admin#analytics" },
         { label: "Payroll Analytics", href: "/dashboard/admin#analytics" }
@@ -84,9 +98,12 @@ export const navigationByRole = {
       ]
     }
   ],
+  // HR Manager = Head of Recruitment. Owns the recruitment process, approves
+  // team leave, and reviews offer requests. Payroll, documents, onboarding/exit,
+  // attendance/holidays/shifts and reimbursement approvals belong to Admin and
+  // are intentionally absent here.
   HR: [
     { label: "Dashboard", href: dashboardLinks.HR },
-    { label: "Employees", href: "/dashboard/hr#employee-onboarding" },
     {
       label: "Recruitment",
       items: [
@@ -98,28 +115,24 @@ export const navigationByRole = {
         { label: "Staffing & C2H", href: "/dashboard/staffing" }
       ]
     },
-    { label: "People (Onboarding/Exit)", href: "/dashboard/people" },
-    { label: "Documents", href: "/dashboard/documents" },
-    { label: "Staffing & C2H", href: "/dashboard/staffing" },
-    { label: "Attendance", href: "/dashboard/hr#attendance" },
-    { label: "Leaves", href: "/dashboard/hr#leaves" },
-    { label: "Holidays", href: "/dashboard/hr#holidays" },
-    { label: "Shifts", href: "/dashboard/hr#shifts" },
-    { label: "Reimbursements", href: "/dashboard/hr#reimbursements" },
-    { label: "Payroll", href: "/dashboard/payroll" },
-    { label: "Performance", href: "/dashboard/hr#performance" },
+    { label: "Leave Approvals", href: "/dashboard/hr#leaves" },
     { label: "Approvals", href: "/dashboard/approvals" },
     { label: "Reports & Metrics", href: "/dashboard/reports" },
+    { label: "Recruiter Performance", href: "/dashboard/reports#recruiter-performance" },
+    { label: "My Self-Service", href: "/dashboard/employee" },
     { label: "Notifications", href: "/dashboard/notifications" },
-    { label: "Security & 2FA", href: "/dashboard/security" },
-    { label: "Analytics", href: "/dashboard/hr#analytics" }
+    { label: "Security & 2FA", href: "/dashboard/security" }
   ],
+  // Recruiter = candidate sourcer. Views jobs (cannot author them), sources
+  // candidates, runs the pipeline, and proposes offers. Full employee
+  // self-service (leave / attendance / reimbursements / payslips).
   Recruiter: [
     { label: "Dashboard", href: dashboardLinks.Recruiter },
     {
       label: "Recruitment",
       items: [
         { label: "Jobs", href: "/dashboard/recruiter#jobs" },
+        { label: "My Assigned Jobs", href: "/dashboard/recruiter#assigned-jobs" },
         { label: "Candidates", href: "/dashboard/recruiter#candidates" },
         { label: "Pipeline", href: "/dashboard/recruiter#pipeline" },
         { label: "Interviews", href: "/dashboard/recruiter#interviews" },
@@ -127,8 +140,11 @@ export const navigationByRole = {
         { label: "Staffing & C2H", href: "/dashboard/staffing" }
       ]
     },
-    { label: "Recruitment Analytics", href: "/dashboard/recruiter#analytics" },
-    { label: "My Tasks / Follow-ups", href: "/dashboard/recruiter#follow-ups" }
+    { label: "My Performance", href: "/dashboard/recruiter#analytics" },
+    { label: "My Tasks / Follow-ups", href: "/dashboard/recruiter#follow-ups" },
+    { label: "My Self-Service", href: "/dashboard/employee" },
+    { label: "Notifications", href: "/dashboard/notifications" },
+    { label: "Security & 2FA", href: "/dashboard/security" }
   ],
   Employee: [
     { label: "Dashboard", href: dashboardLinks.Employee },

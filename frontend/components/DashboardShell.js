@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import AuthGuard from "./AuthGuard";
 import GlobalSearch from "./GlobalSearch";
 import { clearSession, getCompany, getUser, roleRoutes } from "@/lib/auth";
-import { getNavigationForRole } from "./dashboardConfig";
+import { getNavigationForRole, getRoleLabel } from "./dashboardConfig";
 import { apiRequest } from "@/lib/api";
 
 const PRODUCT_NAME = "DMAG's TalentOS";
@@ -131,7 +131,7 @@ export default function DashboardShell({
     router.replace("/login");
   };
 
-  const roleBadge = user?.role || "User";
+  const roleBadge = getRoleLabel(user?.role);
   const companyName = company?.name || PRODUCT_NAME;
   const homeHref = user ? roleRoutes[user.role] || "/dashboard" : "/login";
   const headerSubline = new Date().toLocaleDateString(undefined, {
