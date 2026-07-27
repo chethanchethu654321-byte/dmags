@@ -1,6 +1,7 @@
 // @ts-check
 const ApprovalChain = require("../models/ApprovalChain");
 const ApprovalRequest = require("../models/ApprovalRequest");
+const { notifyRole } = require("./notify");
 
 /**
  * Finalizers run the real state change when a request reaches a terminal
@@ -79,6 +80,8 @@ const act = async ({ requestId, companyId, actorUserId, actorRole, decision, com
   if (comment) step.comment = comment;
 
   let finalized = false;
+  /** @type {string|null} */
+  let nextApproverRole = null;
   if (decision === "Rejected") {
     request.status = "Rejected";
     finalized = true;
@@ -89,6 +92,7 @@ const act = async ({ requestId, companyId, actorUserId, actorRole, decision, com
       finalized = true;
     } else {
       request.currentStep = remaining[0].order;
+      nextApproverRole = remaining[0].approverRole;
     }
   }
   await request.save();
@@ -97,6 +101,17 @@ const act = async ({ requestId, companyId, actorUserId, actorRole, decision, com
     // Narrow: when finalized, status is terminal (Approved | Rejected).
     const terminal = /** @type {"Approved"|"Rejected"} */ (request.status);
     await finalizers[request.entityType](request, terminal);
+  } else if (nextApproverRole) {
+    // Not finalized: the request advanced a step — let the next approver(s) know
+    // it is now their turn (best-effort; notifications never break the flow).
+    await notifyRole({
+      companyId: request.companyId,
+      roles: [nextApproverRole],
+      type: `${request.entityType}.approval_pending`,
+      title: "An approval awaits your review",
+      body: `A ${request.entityType} request has advanced to your step.`,
+      link: "/dashboard"
+    });
   }
   return { request, finalized };
 };

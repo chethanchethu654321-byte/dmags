@@ -1,10 +1,19 @@
 const OfferLetter = require("../models/OfferLetter");
 const Candidate = require("../models/Candidate");
+const ApprovalChain = require("../models/ApprovalChain");
 const { parseListPagination } = require("../utils/listPagination");
 const { checkTransition } = require("../services/statusTransitions");
 const { recordAudit } = require("../services/auditService");
 const { dispatchEvent } = require("../services/webhookDispatch");
-const { registerFinalizer } = require("../services/approvalEngine");
+const { registerFinalizer, createRequestIfConfigured } = require("../services/approvalEngine");
+const { notifyRole, notifyUser } = require("../services/notify");
+
+// Recruiter proposes -> HR Manager reviews -> Admin generates. Seeded per tenant
+// on first offer request; a tenant may customize it via the approvals config.
+const DEFAULT_OFFER_CHAIN = [
+  { order: 1, approverRole: "HR" },
+  { order: 2, approverRole: "Admin" }
+];
 
 // Pipeline stages that an offer's lifecycle may advance a candidate into.
 const EARLY_STAGES = ["Applied", "Screening", "Interview"];
@@ -35,23 +44,99 @@ const createOfferFromData = async ({ companyId, candidateId, offeredRole, ctc, j
   return { offer };
 };
 
-// Dormant approval-chain finalizer for offers (P0 scaffolding). When a tenant
-// configures an "offer" chain (P4) and its final step is Approved, the offer
-// proposed by the recruiter (carried in request.metadata) becomes a Draft
-// OfferLetter. Inert until a chain + request-creation route exist (P4): with no
-// "offer" chain configured, no request is ever created, so this never fires.
+// Approval-chain finalizer for offers. When the offer request reaches its final
+// step: Approved -> the proposal (carried in request.metadata) becomes a Draft
+// OfferLetter and the requesting recruiter is told it was generated; Rejected
+// (incl. HR sending it back) -> the recruiter is told it was declined.
 registerFinalizer("offer", async (request, decision) => {
-  if (decision !== "Approved") return;
   const m = request.metadata || {};
-  await createOfferFromData({
-    companyId: request.companyId,
-    candidateId: m.candidateId,
-    offeredRole: m.offeredRole,
-    ctc: m.ctc,
-    joiningDate: m.joiningDate,
-    content: m.content
-  });
+  if (decision === "Approved") {
+    await createOfferFromData({
+      companyId: request.companyId,
+      candidateId: m.candidateId,
+      offeredRole: m.offeredRole,
+      ctc: m.ctc,
+      joiningDate: m.joiningDate,
+      content: m.content
+    });
+    await notifyUser({
+      companyId: request.companyId,
+      userId: request.requestedBy,
+      type: "offer.generated",
+      title: "Offer letter generated",
+      body: `The offer you proposed for "${m.offeredRole}" has been generated.`,
+      link: "/dashboard/recruiter"
+    });
+  } else {
+    await notifyUser({
+      companyId: request.companyId,
+      userId: request.requestedBy,
+      type: "offer.declined",
+      title: "Offer request declined",
+      body: `Your offer request for "${m.offeredRole}" was declined or sent back for changes.`,
+      link: "/dashboard/recruiter"
+    });
+  }
 });
+
+/** Ensure an active offer approval chain exists for the tenant (seed default). */
+const ensureOfferChain = async (companyId) => {
+  const active = await ApprovalChain.findOne({ companyId, entityType: "offer", active: true }).lean();
+  if (active && active.steps && active.steps.length) return active;
+  // Reactivate an existing (customized) chain, or insert the default.
+  return ApprovalChain.findOneAndUpdate(
+    { companyId, entityType: "offer" },
+    { $set: { active: true }, $setOnInsert: { steps: DEFAULT_OFFER_CHAIN } },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
+};
+
+/**
+ * A recruiter (or Admin/HR) raises an offer PROPOSAL for a candidate. It enters
+ * the offer approval chain (HR Manager review -> Admin generates); the actual
+ * OfferLetter is created only when the chain finalizes as Approved. HR is
+ * notified that a request awaits review.
+ */
+const requestOffer = async (req, res) => {
+  const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
+  const candidate = await Candidate.findOne({ _id: candidateId, companyId: req.user.companyId }).lean();
+  if (!candidate) return res.status(404).json({ message: "Candidate not found" });
+  if (candidate.stage === "Rejected" || candidate.stage === "Hired") {
+    return res.status(409).json({ message: `Cannot request an offer for a candidate in the "${candidate.stage}" stage.` });
+  }
+
+  await ensureOfferChain(req.user.companyId);
+  const requestDoc = await createRequestIfConfigured({
+    companyId: req.user.companyId,
+    entityType: "offer",
+    entityId: candidateId,
+    requestedBy: req.user.userId,
+    metadata: { candidateId: String(candidateId), offeredRole, ctc, joiningDate, content }
+  });
+
+  await notifyRole({
+    companyId: req.user.companyId,
+    roles: ["HR"],
+    type: "offer.requested",
+    title: "New offer request to review",
+    body: `An offer for "${offeredRole}" awaits your review.`,
+    link: "/dashboard/hr"
+  });
+  await recordAudit({
+    companyId: req.user.companyId,
+    actorUserId: req.user.userId,
+    action: "offer.requested",
+    resourceType: "ApprovalRequest",
+    resourceId: requestDoc ? requestDoc._id : undefined,
+    metadata: { candidateId: String(candidateId), offeredRole },
+    req
+  });
+
+  return res.status(201).json({
+    approvalRequestId: requestDoc ? requestDoc._id : null,
+    message: "Offer request submitted for review."
+  });
+};
 
 const createOfferLetter = async (req, res) => {
   const { candidateId, offeredRole, ctc, joiningDate, content } = req.body;
@@ -146,6 +231,7 @@ const downloadOfferPdf = async (req, res) => {
 };
 
 module.exports = {
+  requestOffer,
   createOfferLetter,
   updateOfferStatus,
   listOffers,
