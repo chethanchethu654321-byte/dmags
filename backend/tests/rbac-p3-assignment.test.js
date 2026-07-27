@@ -117,6 +117,21 @@ describe("RBAC P3 — job → recruiter assignment", () => {
     expect(String(mine.body.data[0]._id)).toBe(String(job1._id));
   });
 
+  it("exposes assignable recruiters to HR Manager/Admin but not to recruiters", async () => {
+    const a = await register();
+    const hr = await addUser(a.token, "HR");
+    const rec = await addUser(a.token, "Recruiter");
+    await addUser(a.token, "Recruiter");
+
+    const asHr = await request(app).get("/api/jobs/assignable-recruiters").set(bearer(hr.token));
+    expect(asHr.status).toBe(200);
+    expect(asHr.body.data.length).toBe(2);
+    expect(asHr.body.data.every((u) => u.name)).toBe(true);
+
+    const asRec = await request(app).get("/api/jobs/assignable-recruiters").set(bearer(rec.token));
+    expect(asRec.status).toBe(403);
+  });
+
   it("an empty array clears all assignments", async () => {
     const a = await register();
     const r1 = await addUser(a.token, "Recruiter");

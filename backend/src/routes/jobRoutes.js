@@ -4,6 +4,7 @@ const {
   createJob,
   listJobs,
   listMyAssignedJobs,
+  listAssignableRecruiters,
   assignRecruiters,
   updateJob,
   deleteJob,
@@ -35,6 +36,7 @@ router.post("/", manageJobs, validate({ body: jobCreate }), enforcePlanLimit("jo
 
 // HR Manager assigns/reassigns recruiters to a job (Admin override). Recruiters
 // cannot assign themselves.
+router.get("/assignable-recruiters", manageJobs, asyncHandler(listAssignableRecruiters));
 router.put("/:id/recruiters", manageJobs, validate({ body: jobAssignRecruiters }), asyncHandler(assignRecruiters));
 
 // JD file handling: extract text to prefill a new job's description and store the

@@ -26,23 +26,26 @@ export default function ReportsPage() {
   const [attrition, setAttrition] = useState(null);
   const [headcount, setHeadcount] = useState(null);
   const [offers, setOffers] = useState(null);
+  const [recruiterPerf, setRecruiterPerf] = useState(null);
   const [feedback, setFeedback] = useState({ message: "", type: "info" });
 
   useEffect(() => {
     (async () => {
       try {
-        const [m, f, a, h, o] = await Promise.all([
+        const [m, f, a, h, o, rp] = await Promise.all([
           apiRequest("/reports/metrics"),
           apiRequest("/reports/recruitment-funnel"),
           apiRequest("/reports/attrition"),
           apiRequest("/reports/headcount"),
-          apiRequest("/reports/offers")
+          apiRequest("/reports/offers"),
+          apiRequest("/reports/recruiter-performance")
         ]);
         setMetrics(m);
         setFunnel(f);
         setAttrition(a);
         setHeadcount(h);
         setOffers(o);
+        setRecruiterPerf(rp);
       } catch (e) {
         setFeedback({ message: e.message, type: "error" });
       }
@@ -88,6 +91,51 @@ export default function ReportsPage() {
             <InfoCard title="Active headcount" value={metrics.activeHeadcount} subtitle="Current employees" />
           </div>
         ) : null}
+
+        <div id="recruiter-performance">
+          <SectionBlock
+            title="Recruiter performance"
+            rightSlot={<button className="text-xs font-semibold text-indigo-600" onClick={() => downloadCsv("/reports/recruiter-performance", "recruiter-performance.csv")}>Export CSV</button>}
+          >
+            {recruiterPerf ? (
+              recruiterPerf.rows.length ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-xs">
+                    <thead className="text-slate-500">
+                      <tr>
+                        <th scope="col" className="py-1 pr-4 font-semibold">Recruiter</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-semibold">Added</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-semibold">Active</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-semibold">Offers</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-semibold">Hired</th>
+                        <th scope="col" className="py-1 text-right font-semibold">Conv %</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-slate-700">
+                      {recruiterPerf.rows.map((r) => (
+                        <tr key={r.recruiterId} className="border-t border-slate-100">
+                          <td className="py-1 pr-4">{r.recruiterName}</td>
+                          <td className="py-1 pr-4 text-right">{r.candidatesAdded}</td>
+                          <td className="py-1 pr-4 text-right">{r.activePipeline}</td>
+                          <td className="py-1 pr-4 text-right">{r.offers}</td>
+                          <td className="py-1 pr-4 text-right">{r.hired}</td>
+                          <td className="py-1 text-right font-medium">{r.conversionRate}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {recruiterPerf.scope === "self" ? (
+                    <p className="pt-2 text-xs text-slate-500">Showing your own performance.</p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">No sourced candidates attributed yet.</p>
+              )
+            ) : (
+              <p className="text-xs text-slate-500">Loading…</p>
+            )}
+          </SectionBlock>
+        </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <SectionBlock

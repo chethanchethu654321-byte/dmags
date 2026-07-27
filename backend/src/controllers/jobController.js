@@ -57,6 +57,15 @@ const listMyAssignedJobs = async (req, res) => {
   return res.json({ data: jobs });
 };
 
+/** Recruiters in the tenant, for the HR Manager's assignment picker. */
+const listAssignableRecruiters = async (req, res) => {
+  const recruiters = await User.find({ companyId: req.user.companyId, role: "Recruiter", disabledAt: null })
+    .select("_id name email")
+    .sort({ name: 1 })
+    .lean();
+  return res.json({ data: recruiters });
+};
+
 /**
  * HR Manager (or Admin) assigns recruiters to a job. The full set is sent each
  * time and replaces the previous assignment (reassignable anytime, not locked).
@@ -222,6 +231,7 @@ module.exports = {
   createJob,
   listJobs,
   listMyAssignedJobs,
+  listAssignableRecruiters,
   assignRecruiters,
   updateJob,
   deleteJob,

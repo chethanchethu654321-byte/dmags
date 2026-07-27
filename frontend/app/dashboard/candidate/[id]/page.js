@@ -81,6 +81,9 @@ export default function CandidateProfilePage() {
                   Applied for: <span className="font-medium">{c.jobId?.title || "—"}</span>
                 </p>
                 <p className="text-sm text-slate-600">
+                  Sourced by: <span className="font-medium">{c.sourcedBy?.name || "—"}</span>
+                </p>
+                <p className="text-sm text-slate-600">
                   Fit score: <span className="font-medium">{c.aiScore ?? "—"}</span> · Experience:{" "}
                   {c.experienceYears ?? 0} yr
                 </p>
